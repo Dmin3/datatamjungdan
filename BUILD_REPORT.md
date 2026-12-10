@@ -61,8 +61,10 @@
 - Expansion push: (see "Deploy" below for the new commit SHA).
 
 ## Deploy
-- Push to `main` triggers Vercel auto-deploy (Git connected). Live verification after this push: `/`, `/score`, `/detective`, `/forecast`, `/matching`, `/detector` and sample project pages checked for 200 — results below.
-- (Fill in after deploy check.)
+- Expansion push: commit **31aff1c43cab72cf62620528d4fd964dbfc77131** (2026-12-11 00:00 KST, 27 files) — Vercel auto-deploy triggered a new production deployment **dpl_2jyaBMbaYCB7zhhjRGThLyUpaXxV**, state READY, githubCommitSha matches the push.
+- Live verification 2026-12-11 00:00 KST: `/`, `/score`, `/detective`, `/forecast`, `/matching`, `/detector`, `/styles.css`, `/data.js`, `/app.js` all 200; all 18 `/project-<slug>` clean URLs 200 (the `.html` forms return 308 to the clean URL, which is Vercel `cleanUrls` behaviour). Live `/detective` contains 탐정 시리즈 content; live `/project-pill` contains 알약탐정 content and share buttons.
+- Follow-up fix: shared links now copy the clean URL (no `.html`, hub shares as `/`) — commit below.
+- Follow-up push: app.js + BUILD_REPORT.md only.
 
 ## What remains
 1. Live API batch (monthly GitHub Actions → static JSON) — not yet built; scores are examples until then.

@@ -11,8 +11,13 @@ async function copyText(text){
     catch(e2){return false;}
   }
 }
+function cleanSharePath(u){
+  if(!u) return '';
+  if(u==='index.html') return '';
+  return u.replace(/\.html$/,'');
+}
 async function shareUrl(url,title){
-  const full=new URL(url,location.href).href;
+  const full=new URL(cleanSharePath(url),location.href).href;
   if(navigator.share){
     try{await navigator.share({title:title||document.title,url:full});return;}
     catch(e){if(e&&e.name==='AbortError')return;}
