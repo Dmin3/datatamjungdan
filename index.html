@@ -2,9 +2,11 @@
 <html lang="ko"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>데이터탐정단 — 숨은 공공데이터로, 동네를 수사합니다</title>
 <meta name="description" content="공공데이터(data.go.kr)로 만든 19개 프로젝트 허브. 점수 시리즈, 탐정 시리즈, 예보·장터, 매칭·지도.">
+<meta property="og:title" content="데이터탐정단 — 숨은 공공데이터로, 동네를 수사합니다"><meta property="og:description" content="공공데이터(data.go.kr)로 만든 19개 프로젝트 허브. 점수 시리즈, 탐정 시리즈, 예보·장터, 매칭·지도."><meta property="og:type" content="website"><meta property="og:url" content="https://datatamjungdan.vercel.app/"><meta property="og:site_name" content="데이터탐정단">
+<meta name="twitter:card" content="summary"><meta name="twitter:title" content="데이터탐정단 — 숨은 공공데이터로, 동네를 수사합니다"><meta name="twitter:description" content="공공데이터(data.go.kr)로 만든 19개 프로젝트 허브.">
 <link rel="stylesheet" href="styles.css"></head><body>
 <header class="nav"><div class="wrap nav-in"><a class="logo" href="index.html">데이터<span>탐정단</span></a>
-<nav class="nav-links"><a href="index.html">허브</a><a href="score.html">점수 시리즈</a><a href="detector.html">사라지는 동네 탐지기</a></nav>
+<nav class="nav-links"><a href="index.html">허브</a><a href="score.html">점수 시리즈</a><a href="detective.html">탐정 시리즈</a><a href="forecast.html">예보 · 장터</a><a href="matching.html">매칭 · 지도</a><a href="detector.html">사라지는 동네 탐지기</a></nav>
 <a class="btn small" href="score.html">점수 보기 →</a></div></header>
 
 <main>
@@ -12,7 +14,7 @@
 <p class="micro">Public Data · data.go.kr · 2026</p>
 <h1>숨은 공공데이터로,<br><em>동네를 수사합니다.</em></h1>
 <p class="lede">날씨·버스·부동산 말고, 아무도 안 쓴 공공데이터로 만든 19개의 사건 파일. 숫자로 읽는 우리 동네, 지금 수사 중입니다.</p>
-<div class="hero-cta"><a class="btn" href="score.html">점수 시리즈 보기 →</a><a class="btn ghost" href="detector.html">사라지는 동네 탐지기</a></div>
+<div class="hero-cta"><a class="btn" href="score.html">점수 시리즈 보기 →</a><a class="btn ghost" href="detector.html">사라지는 동네 탐지기</a><button type="button" class="btn ghost" data-share="index.html" data-title="데이터탐정단 — 숨은 공공데이터로, 동네를 수사합니다">공유하기</button></div>
 <div class="proof"><div><b>19</b><span>프로젝트</span></div><div><b>12</b><span>승인된 공공 API</span></div><div><b>5</b><span>점수 시리즈</span></div><div><b>167</b><span>시·군·구 스캔</span></div></div>
 <div class="hero-visual reveal in">
 <p class="micro" style="color:#8A8178">Case 01 — 오늘의 수사</p>
@@ -32,6 +34,7 @@
 <button class="chip" data-filter="detective">탐정 시리즈 7</button>
 <button class="chip" data-filter="forecast">예보 · 장터 4</button>
 <button class="chip" data-filter="match">매칭 · 지도 3</button>
+<span class="sort-wrap" style="margin-left:auto">정렬 <select id="sort" aria-label="정렬"><option value="rank">출시 순서</option><option value="score">점수 높은 순</option></select></span>
 </div>
 <div class="cards" id="cards"></div>
 </section>

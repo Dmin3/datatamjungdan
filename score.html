@@ -1,31 +1,27 @@
 <!DOCTYPE html>
 <html lang="ko"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>점수 시리즈 — 데이터탐정단</title><link rel="stylesheet" href="styles.css"></head><body>
+<title>점수 시리즈 — 데이터탐정단</title><meta name="description" content="점수 시리즈: 흩어진 수치를 하나의 점수·지수로 압축해 판단하게 합니다.">
+<meta property="og:title" content="점수 시리즈 — 데이터탐정단"><meta property="og:description" content="점수 시리즈: 흩어진 수치를 하나의 점수·지수로 압축해 판단하게 합니다."><meta property="og:type" content="website"><meta property="og:url" content="https://datatamjungdan.vercel.app/score.html"><meta property="og:site_name" content="데이터탐정단">
+<meta name="twitter:card" content="summary"><meta name="twitter:title" content="점수 시리즈 — 데이터탐정단"><meta name="twitter:description" content="점수 시리즈: 흩어진 수치를 하나의 점수·지수로 압축해 판단하게 합니다.">
+<link rel="stylesheet" href="styles.css"></head><body>
 <header class="nav"><div class="wrap nav-in"><a class="logo" href="index.html">데이터<span>탐정단</span></a>
-<nav class="nav-links"><a href="index.html">허브</a><a href="score.html">점수 시리즈</a><a href="detector.html">사라지는 동네 탐지기</a></nav>
-<a class="btn small" href="detector.html">탐지기 보기 →</a></div></header>
+<nav class="nav-links"><a href="index.html">허브</a><a href="score.html">점수 시리즈</a><a href="detective.html">탐정 시리즈</a><a href="forecast.html">예보 · 장터</a><a href="matching.html">매칭 · 지도</a><a href="detector.html">사라지는 동네 탐지기</a></nav>
+<a class="btn small" href="score.html">점수 보기 →</a></div></header>
 <main>
 <section class="hero wrap">
-<p class="micro">Score Series · 1–5탄</p>
+<p class="micro">점수 시리즈 · 5개 프로젝트</p>
 <h1>숫자로 읽는<br><em>우리 동네.</em></h1>
 <p class="lede">점수 시리즈는 복잡한 공공데이터를 0–100점 하나의 숫자로 줄입니다. 계산식은 공개하고, 근거 데이터는 출처와 함께 보여줍니다.</p>
-<div class="hero-cta"><a class="btn" href="detector.html">1탄 탐지기 보기 →</a><a class="btn ghost" href="index.html">전체 허브로</a></div>
+<div class="hero-cta"><a class="btn" href="index.html">전체 허브로 →</a><button type="button" class="btn ghost" data-share="score.html" data-title="점수 시리즈 — 데이터탐정단">공유하기</button></div>
 <div class="proof"><div><b>5</b><span>점수 프로젝트</span></div><div><b>9 / 10</b><span>API 승인</span></div><div><b>2028.12.10</b><span>API 만료일</span></div></div>
 </section>
-
 <section class="wrap" style="padding-top:0">
-<div class="cards">
-<article class="card reveal in"><div class="meta">1탄 · 점수 시리즈</div><h3>사라지는 동네 탐지기</h3><div class="score-row"><span>예시 점수</span><b>61</b></div><div class="gauge"><i style="width:61%"></i></div><p>인구·학교·상가·집값 복합 점수. 167개 시·군·구.</p><div class="foot"><span>런칭 준비 중</span><a class="arrow" href="detector.html">보기 →</a></div></article>
-<article class="card reveal in"><div class="meta">2탄 · 점수 시리즈</div><h3>내땅작물점수</h3><div class="score-row"><span>예시 점수</span><b>74</b></div><div class="gauge"><i style="width:74%"></i></div><p>팜맵 토양검정 + 토양 화학성 데이터로 내 땅에 맞는 작물을 점수로.</p><div class="foot"><span>런칭 준비 중</span><span class="arrow">→</span></div></article>
-<article class="card reveal in"><div class="meta">3탄 · 점수 시리즈</div><h3>우리동네수돗물점수</h3><div class="score-row"><span>예시 점수</span><b>82</b></div><div class="gauge"><i style="width:82%"></i></div><p>상수도 법정수질 + 조류경보로 우리 동네 수돗물을 점수로.</p><div class="foot"><span>런칭 준비 중</span><span class="arrow">→</span></div></article>
-<article class="card reveal in"><div class="meta">4탄 · 점수 시리즈</div><h3>갯벌안전점수</h3><div class="score-row"><span>예시 점수</span><b>58</b></div><div class="gauge"><i style="width:58%"></i></div><p>조석예보 + 조위관측 + 구급통계로 갯벌 체험의 안전도를 점수로.</p><div class="foot"><span>런칭 준비 중</span><span class="arrow">→</span></div></article>
-<article class="card reveal in"><div class="meta">5탄 · 점수 시리즈</div><h3>건물안전점수</h3><div class="score-row"><span>예시 점수</span><b>71</b></div><div class="gauge"><i style="width:71%"></i></div><p>건축물대장 + 구급통계로 건물의 안전도를 점수로.</p><div class="foot"><span>런칭 준비 중</span><span class="arrow">→</span></div></article>
-<article class="card reveal in"><div class="meta">Launch order</div><h3>출시 순서</h3><p>쉬운 것부터: 수돗물 → 내땅작물 → 갯벌안전 → 건물안전. 탐지기는 이미 1탄으로 준비 중입니다.</p><div class="foot"><span>난이도 순</span><span class="arrow">→</span></div></article>
-</div>
-
+<div class="sec-head"><div><p class="num">01 — 점수 시리즈</p><h2>점수 시리즈 <em>5개.</em></h2><p>흩어진 수치를 하나의 점수·지수로 압축해 판단하게 합니다.</p></div></div>
+<div class="cards"><article class="card reveal in"><div class="meta">1탄 · 출시 준비 완료 · 점수 시리즈</div><h3>사라지는 동네 탐지기</h3><p class="hook">“우리 동네, 사라지고 있나?”</p><div class="score-row"><span>예시 점수</span><b>61</b></div><div class="gauge"><i style="width:61%"></i></div><p>인구 소멸위험 지수에 학교·상가·집값 같은 현장 신호를 겹쳐 종합 판단을 내립니다. 읍·면·동 지수 계산기와 진단 리포트까지 있습니다.</p><div class="foot"><span>프로토타입 완성</span><span class="card-actions"><button type="button" class="share-btn" data-share="detector.html" data-title="사라지는 동네 탐지기 — 데이터탐정단">공유</button><a class="arrow" href="detector.html">보기 →</a></span></div></article><article class="card reveal in"><div class="meta">점수 시리즈 2탄 · 점수 시리즈</div><h3>내땅작물점수</h3><p class="hook">“이 밭엔 당귀가 돈이 됩니다”</p><div class="score-row"><span>예시 점수</span><b>74</b></div><div class="gauge"><i style="width:74%"></i></div><p>토양검정 × 약용작물 토양 × 도소매가로 작물 수익점수를 냅니다.</p><div class="foot"><span>기획 중</span><span class="card-actions"><button type="button" class="share-btn" data-share="project-soil.html" data-title="내땅작물점수 — 데이터탐정단">공유</button><a class="arrow" href="project-soil.html">보기 →</a></span></div></article><article class="card reveal in"><div class="meta">점수 시리즈 3탄 · 점수 시리즈</div><h3>우리동네수돗물점수</h3><p class="hook">“우리 집 수돗물, 안심 점수 87점”</p><div class="score-row"><span>예시 점수</span><b>82</b></div><div class="gauge"><i style="width:82%"></i></div><p>법정수질 × 하천수질 × 조류경보로 수돗물 안전점수를 냅니다.</p><div class="foot"><span>기획 중</span><span class="card-actions"><button type="button" class="share-btn" data-share="project-water.html" data-title="우리동네수돗물점수 — 데이터탐정단">공유</button><a class="arrow" href="project-water.html">보기 →</a></span></div></article><article class="card reveal in"><div class="meta">점수 시리즈 4탄 · 점수 시리즈</div><h3>갯벌안전점수</h3><p class="hook">“오늘 저 갯벌, 들어갔다 나올 수 있나?”</p><div class="score-row"><span>예시 점수</span><b>58</b></div><div class="gauge"><i style="width:58%"></i></div><p>조석예보 × 조위관측 × 구급통계 × 대피시설로 해안 안전점수를 냅니다.</p><div class="foot"><span>기획 중</span><span class="card-actions"><button type="button" class="share-btn" data-share="project-tidal.html" data-title="갯벌안전점수 — 데이터탐정단">공유</button><a class="arrow" href="project-tidal.html">보기 →</a></span></div></article><article class="card reveal in"><div class="meta">점수 시리즈 5탄 · 점수 시리즈</div><h3>건물안전점수</h3><p class="hook">“이 건물, 화재 나면 대피할 수 있나?”</p><div class="score-row"><span>예시 점수</span><b>71</b></div><div class="gauge"><i style="width:71%"></i></div><p>건축물대장 × 용도별건물 × 구급통계 × 대피시설로 건물 안전점수를 냅니다.</p><div class="foot"><span>기획 중</span><span class="card-actions"><button type="button" class="share-btn" data-share="project-building.html" data-title="건물안전점수 — 데이터탐정단">공유</button><a class="arrow" href="project-building.html">보기 →</a></span></div></article>
+<article class="card reveal in"><div class="meta">Launch order</div><h3>출시 순서</h3><p>쉬운 것부터: 수돗물 → 내땅작물 → 갯벌안전 → 건물안전. 탐지기는 이미 1탄으로 준비 중입니다.</p><div class="foot"><span>난이도 순</span><span class="arrow">→</span></div></article></div>
 <div style="margin-top:48px">
 <div class="sec-head"><div><p class="num">API Status</p><h2>점수 시리즈 API 현황</h2></div></div>
-<table><thead><tr><th>#</th><th>API</th><th>쓰임</th><th>상태</th></tr></thead><tbody>
+<div class="table-wrap"><table><thead><tr><th>#</th><th>API</th><th>쓰임</th><th>상태</th></tr></thead><tbody>
 <tr><td>1</td><td>한국수자원공사_상수도법정수질정보</td><td>수돗물점수</td><td class="ok">승인 · 2028-12-10 만료</td></tr>
 <tr><td>2</td><td>기후에너지환경부_조류경보제</td><td>수돗물점수</td><td class="ok">승인 · 2028-12-10 만료</td></tr>
 <tr><td>3</td><td>팜맵기반 토양검정</td><td>내땅작물점수</td><td class="ok">승인 · 2028-12-10 만료</td></tr>
@@ -36,12 +32,13 @@
 <tr><td>8</td><td>소방청_구급통계서비스</td><td>갯벌·건물안전점수</td><td class="ok">승인 · 2028-12-10 만료</td></tr>
 <tr><td>9</td><td>국토교통부_건축HUB_건축물대장정보</td><td>건물안전점수</td><td class="ok">승인 · 2028-12-10 만료</td></tr>
 <tr><td>10</td><td>국토교통부_용도별건물정보 (VWorld)</td><td>건물안전점수 보조</td><td class="pend">대기 — VWorld 회원가입 재개 후</td></tr>
-</tbody></table>
-<div class="note">이 페이지의 점수는 모두 <b>예시 점수</b>입니다. 실제 데이터는 월 1회 배치로 갱신될 예정이며, API 키는 페이지에 노출하지 않습니다. 탐지기 3개 API(주민등록인구·상가정보·아파트 실거래가)도 승인돼 있습니다.</div>
+</tbody></table></div>
+<div class="note">이 페이지의 점수는 모두 <b>예시 점수</b>입니다. 실제 데이터는 월 1회 배치로 갱신될 예정이며, API 키는 페이지에 노출하지 않습니다. 탐지기 3개 API(주민등록인구·상가정보·아파트 실거래가)도 승인돼 있습니다. 참고: 5번 API(지역별 도·소매 가격정보)는 예보·장터 시리즈의 장바구니예보에도 쓰입니다.</div>
 </div>
+<div class="note">이 페이지의 점수는 모두 <b>예시 점수</b>입니다. 실제 공공데이터 배치 연결이 끝나면 같은 자리에 실제 점수가 표시됩니다.</div>
 </section>
 </main>
-<footer><div class="wrap big"><p class="micro" style="color:#8A8178">Next — 데이터탐정단</p><h2>다음 점수는,<br><em>우리 동네 수돗물</em>입니다.</h2><p>1탄 탐지기부터, 차례대로 실제 데이터로 채워집니다.</p><div class="hero-cta"><a class="btn" href="detector.html">탐지기 보기 →</a></div></div>
-<div class="foot-bottom wrap"><span>© 2026 데이터탐정단</span><span>출처: data.go.kr · 점수는 예시입니다</span></div></footer>
+<footer><div class="wrap big"><p class="micro" style="color:#8A8178">Next — 데이터탐정단</p><h2>다음 시리즈도,<br><em>같은 허브</em>에서.</h2><p>공유는 로그인 없이, 링크 복사 한 번이면 됩니다.</p><div class="hero-cta"><a class="btn" href="index.html">전체 허브 보기 →</a><button type="button" class="btn ghost" style="color:#FAF7F2;border-color:#FAF7F2" data-share="index.html" data-title="데이터탐정단 — 숨은 공공데이터로, 동네를 수사합니다">공유하기</button></div></div>
+<div class="foot-bottom wrap"><span>© 2026 데이터탐정단 · 공공데이터(data.go.kr) 기반 프로젝트</span><span>점수는 예시입니다 · API 키를 페이지에 노출하지 않습니다</span></div></footer>
 <script src="data.js"></script><script src="app.js"></script>
 </body></html>

@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="ko"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>건물안전점수 — 데이터탐정단</title><meta name="description" content="건물안전점수: 건축물대장 × 용도별건물 × 구급통계 × 대피시설로 건물 안전점수를 냅니다.">
+<meta property="og:title" content="건물안전점수 — 데이터탐정단"><meta property="og:description" content="건물안전점수: 건축물대장 × 용도별건물 × 구급통계 × 대피시설로 건물 안전점수를 냅니다."><meta property="og:type" content="website"><meta property="og:url" content="https://datatamjungdan.vercel.app/project-building.html"><meta property="og:site_name" content="데이터탐정단">
+<meta name="twitter:card" content="summary"><meta name="twitter:title" content="건물안전점수 — 데이터탐정단"><meta name="twitter:description" content="건물안전점수: 건축물대장 × 용도별건물 × 구급통계 × 대피시설로 건물 안전점수를 냅니다.">
+<link rel="stylesheet" href="styles.css"></head><body>
+<header class="nav"><div class="wrap nav-in"><a class="logo" href="index.html">데이터<span>탐정단</span></a>
+<nav class="nav-links"><a href="index.html">허브</a><a href="score.html">점수 시리즈</a><a href="detective.html">탐정 시리즈</a><a href="forecast.html">예보 · 장터</a><a href="matching.html">매칭 · 지도</a><a href="detector.html">사라지는 동네 탐지기</a></nav>
+<a class="btn small" href="score.html">점수 보기 →</a></div></header>
+<main>
+<section class="hero wrap">
+<p class="micro">점수 시리즈 · 점수 시리즈 5탄 · 난이도 어려움</p>
+<h1>건물안전점수</h1>
+<p class="lede">건축물대장 × 용도별건물 × 구급통계 × 대피시설로 건물 안전점수를 냅니다.</p>
+<div class="hero-cta"><button type="button" class="btn" data-share="project-building.html" data-title="건물안전점수 — 데이터탐정단">공유하기 — 링크 복사</button><a class="btn ghost" href="score.html">점수 시리즈 보기 →</a></div>
+<div class="proof"><div><b>기획 중</b><span>상태</span></div><div><b>어려움</b><span>난이도</span></div><div><b>4종</b><span>공공 API</span></div></div>
+<div class="hero-visual reveal in"><p class="micro" style="color:#8A8178">Example Score — 예시 점수</p><h2 style="color:#FAF7F2;margin-top:10px">건물안전점수, <em>71점</em>입니다.</h2><p style="color:#CFC6B8;max-width:560px">“이 건물, 화재 나면 대피할 수 있나?” — 이 점수는 예시입니다. 실제 데이터 연결 후 같은 자리에 실제 점수가 표시됩니다.</p><div class="gauge" style="background:#3D342A"><i style="width:71%"></i></div></div>
+</section>
+<section class="wrap" style="padding-top:0">
+<div class="sec-head"><div><p class="num">01 — 이렇게 씁니다</p><h2>이렇게 <em>씁니다.</em></h2></div></div>
+<div class="detail-grid">
+<div class="detail-box"><h3>사용자 경험</h3><p>주소를 입력하면 건물의 층수·용도·노후도, 인근 화재·구급 출동 빈도, 대피시설까지의 거리를 합쳐 건물 안전점수와 “이 건물에서 주의할 점”을 보여줍니다. 전·월세 계약 전 체크리스트로 씁니다.</p></div>
+<div class="detail-box"><h3>왜 새롭나</h3><p>부동산 앱은 가격·평수 중심인데, 이건 안전 점수입니다. 건축물대장+소방통계+대피시설의 결합은 전세 사기·화재 불안 시대에 직접적입니다.</p></div>
+<div class="detail-box"><h3>누가 쓰나</h3><p>부동산 플랫폼·화재보험 B2B, 세입자 프리미엄</p></div>
+<div class="detail-box"><h3>상태 · 출시</h3><p>기획 중 · 점수 시리즈 5탄 · 난이도 어려움.</p></div>
+</div>
+<div class="note">⚠️ 용도별건물정보는 VWorld 회원가입 재개 후 연결합니다. 소방 통계는 시도·소방서 단위라 건물 단위 정밀도에 한계가 있습니다.</div>
+</section>
+<hr class="hairline">
+<section class="wrap">
+<div class="sec-head"><div><p class="num">02 — Public APIs</p><h2>쓰는 공공 API, <em>4종.</em></h2><p>모두 data.go.kr의 무료 공공 API입니다. API 키는 페이지에 노출하지 않습니다.</p></div></div>
+<ul class="api-list"><li>국토교통부_건축물대장정보 서비스 (건축HUB)</li><li>국토교통부_용도별건물정보 (VWorld)</li><li>소방청_구급통계서비스</li><li>민방위 대피시설 정보 서비스 (지자체 표준 API)</li></ul>
+<div class="note">이 페이지의 점수·결과는 <b>예시</b>입니다. 실제 데이터는 월 1회 배치로 갱신될 예정입니다. 출처: data.go.kr</div>
+<div class="prevnext">
+<a href="project-pet.html">← 이전: 유기동물매칭</a>
+<a href="project-herb.html">다음: 약초밭지도 →</a>
+</div>
+</section>
+</main>
+<footer><div class="wrap big"><p class="micro" style="color:#8A8178">Next — 데이터탐정단</p><h2>다른 사건 파일도,<br><em>같은 허브</em>에서.</h2><p>공유는 로그인 없이, 링크 복사 한 번이면 됩니다.</p><div class="hero-cta"><a class="btn" href="index.html">전체 허브 보기 →</a><button type="button" class="btn ghost" style="color:#FAF7F2;border-color:#FAF7F2" data-share="index.html" data-title="데이터탐정단 — 숨은 공공데이터로, 동네를 수사합니다">공유하기</button></div></div>
+<div class="foot-bottom wrap"><span>© 2026 데이터탐정단 · 공공데이터(data.go.kr) 기반 프로젝트</span><span>점수는 예시입니다 · API 키를 페이지에 노출하지 않습니다</span></div></footer>
+<script src="data.js"></script><script src="app.js"></script>
+</body></html>

@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="ko"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>수출타이밍레이더 — 데이터탐정단</title><meta name="description" content="수출타이밍레이더: 관세 HS 수출입 × 시군구별 실적 × 한국은행 지표로 품목·국가 이상신호를 탐지합니다.">
+<meta property="og:title" content="수출타이밍레이더 — 데이터탐정단"><meta property="og:description" content="수출타이밍레이더: 관세 HS 수출입 × 시군구별 실적 × 한국은행 지표로 품목·국가 이상신호를 탐지합니다."><meta property="og:type" content="website"><meta property="og:url" content="https://datatamjungdan.vercel.app/project-exportradar.html"><meta property="og:site_name" content="데이터탐정단">
+<meta name="twitter:card" content="summary"><meta name="twitter:title" content="수출타이밍레이더 — 데이터탐정단"><meta name="twitter:description" content="수출타이밍레이더: 관세 HS 수출입 × 시군구별 실적 × 한국은행 지표로 품목·국가 이상신호를 탐지합니다.">
+<link rel="stylesheet" href="styles.css"></head><body>
+<header class="nav"><div class="wrap nav-in"><a class="logo" href="index.html">데이터<span>탐정단</span></a>
+<nav class="nav-links"><a href="index.html">허브</a><a href="score.html">점수 시리즈</a><a href="detective.html">탐정 시리즈</a><a href="forecast.html">예보 · 장터</a><a href="matching.html">매칭 · 지도</a><a href="detector.html">사라지는 동네 탐지기</a></nav>
+<a class="btn small" href="score.html">점수 보기 →</a></div></header>
+<main>
+<section class="hero wrap">
+<p class="micro">예보 · 장터 · 예보 · 장터 · 난이도 어려움</p>
+<h1>수출타이밍레이더</h1>
+<p class="lede">관세 HS 수출입 × 시군구별 실적 × 한국은행 지표로 품목·국가 이상신호를 탐지합니다.</p>
+<div class="hero-cta"><button type="button" class="btn" data-share="project-exportradar.html" data-title="수출타이밍레이더 — 데이터탐정단">공유하기 — 링크 복사</button><a class="btn ghost" href="forecast.html">예보 · 장터 보기 →</a></div>
+<div class="proof"><div><b>기획 중</b><span>상태</span></div><div><b>어려움</b><span>난이도</span></div><div><b>3종</b><span>공공 API</span></div></div>
+<div class="hero-visual reveal in"><p class="micro" style="color:#8A8178">Example — 예시 결과</p><h2 style="color:#FAF7F2;margin-top:10px">“이 품목, 미국 수출이 이상하게 늘고 있다”</h2><p style="color:#CFC6B8;max-width:560px">품목(HS코드)·국가를 고르면 월별 수출입 금액·수량의 이상신호(전년 대비 급증/급감, 무역수지 반전)를 탐지하고, 내 지역(시군구)의 같은 품목 수출 동향과 거시 지표를 함께 보여줍니다.</p></div>
+</section>
+<section class="wrap" style="padding-top:0">
+<div class="sec-head"><div><p class="num">01 — 이렇게 씁니다</p><h2>이렇게 <em>씁니다.</em></h2></div></div>
+<div class="detail-grid">
+<div class="detail-box"><h3>사용자 경험</h3><p>품목(HS코드)·국가를 고르면 월별 수출입 금액·수량의 이상신호(전년 대비 급증/급감, 무역수지 반전)를 탐지하고, 내 지역(시군구)의 같은 품목 수출 동향과 거시 지표를 함께 보여줍니다.</p></div>
+<div class="detail-box"><h3>왜 새롭나</h3><p>무역 통계 “조회”가 아니라 품목×국가×지역의 이상 탐지입니다. 중소기업이 대기업 리서치 없이 수출 타이밍을 읽을 수 있습니다.</p></div>
+<div class="detail-box"><h3>누가 쓰나</h3><p>수출 중소기업·무역협회·지자체 수출지원 B2B SaaS</p></div>
+<div class="detail-box"><h3>상태 · 출시</h3><p>기획 중 · 예보 · 장터 · 난이도 어려움.</p></div>
+</div>
+
+</section>
+<hr class="hairline">
+<section class="wrap">
+<div class="sec-head"><div><p class="num">02 — Public APIs</p><h2>쓰는 공공 API, <em>3종.</em></h2><p>모두 data.go.kr의 무료 공공 API입니다. API 키는 페이지에 노출하지 않습니다.</p></div></div>
+<ul class="api-list"><li>관세청_품목별 국가별 수출입실적(GW)</li><li>관세청_시군구별 품목별 수출입실적</li><li>한국은행_Monetary Financial Statistics (ECOS)</li></ul>
+<div class="note">이 페이지의 점수·결과는 <b>예시</b>입니다. 실제 데이터는 월 1회 배치로 갱신될 예정입니다. 출처: data.go.kr</div>
+<div class="prevnext">
+<a href="project-trademark.html">← 이전: 상표충돌알림</a>
+<a href="project-tidal.html">다음: 갯벌안전점수 →</a>
+</div>
+</section>
+</main>
+<footer><div class="wrap big"><p class="micro" style="color:#8A8178">Next — 데이터탐정단</p><h2>다른 사건 파일도,<br><em>같은 허브</em>에서.</h2><p>공유는 로그인 없이, 링크 복사 한 번이면 됩니다.</p><div class="hero-cta"><a class="btn" href="index.html">전체 허브 보기 →</a><button type="button" class="btn ghost" style="color:#FAF7F2;border-color:#FAF7F2" data-share="index.html" data-title="데이터탐정단 — 숨은 공공데이터로, 동네를 수사합니다">공유하기</button></div></div>
+<div class="foot-bottom wrap"><span>© 2026 데이터탐정단 · 공공데이터(data.go.kr) 기반 프로젝트</span><span>점수는 예시입니다 · API 키를 페이지에 노출하지 않습니다</span></div></footer>
+<script src="data.js"></script><script src="app.js"></script>
+</body></html>

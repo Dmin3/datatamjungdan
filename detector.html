@@ -1,22 +1,25 @@
 <!DOCTYPE html>
 <html lang="ko"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>사라지는 동네 탐지기 — 데이터탐정단</title><link rel="stylesheet" href="styles.css"></head><body>
+<title>사라지는 동네 탐지기 — 데이터탐정단</title><meta name="description" content="인구·학교·상가·집값 신호를 합쳐 동네 소멸 위험을 점수로 보여줍니다. 167개 시·군·구. 예시 점수.">
+<meta property="og:title" content="사라지는 동네 탐지기 — 데이터탐정단"><meta property="og:description" content="인구·학교·상가·집값 신호를 합쳐 동네 소멸 위험을 점수로 보여줍니다."><meta property="og:type" content="website"><meta property="og:url" content="https://datatamjungdan.vercel.app/detector"><meta property="og:site_name" content="데이터탐정단">
+<meta name="twitter:card" content="summary"><meta name="twitter:title" content="사라지는 동네 탐지기 — 데이터탐정단"><meta name="twitter:description" content="인구·학교·상가·집값 신호를 합쳐 동네 소멸 위험을 점수로 보여줍니다.">
+<link rel="stylesheet" href="styles.css"></head><body>
 <header class="nav"><div class="wrap nav-in"><a class="logo" href="index.html">데이터<span>탐정단</span></a>
-<nav class="nav-links"><a href="index.html">허브</a><a href="score.html">점수 시리즈</a><a href="detector.html">사라지는 동네 탐지기</a></nav>
+<nav class="nav-links"><a href="index.html">허브</a><a href="score.html">점수 시리즈</a><a href="detective.html">탐정 시리즈</a><a href="forecast.html">예보 · 장터</a><a href="matching.html">매칭 · 지도</a><a href="detector.html">사라지는 동네 탐지기</a></nav>
 <a class="btn small" href="score.html">점수 시리즈 →</a></div></header>
 <main>
 <section class="hero wrap">
 <p class="micro">Score Series · 1탄 · Case 01</p>
 <h1>사라지는 동네<br><em>탐지기.</em></h1>
 <p class="lede">인구만 보지 않습니다. 학교가 줄고, 상가가 비고, 집값이 흔들리는 신호를 함께 읽습니다. 167개 시·군·구를 하나의 점수로.</p>
-<div class="hero-cta"><a class="btn" href="#search">내 동네 검색하기 →</a><a class="btn ghost" href="#calc">내 동네 점수 계산하기</a></div>
+<div class="hero-cta"><a class="btn" href="#search">내 동네 검색하기 →</a><a class="btn ghost" href="#calc">내 동네 점수 계산하기</a><button type="button" class="btn ghost" data-share="detector.html" data-title="사라지는 동네 탐지기 — 데이터탐정단">공유하기</button></div>
 <div class="proof"><div><b>167</b><span>시·군·구</span></div><div><b>4</b><span>현장 신호</span></div><div><b>61</b><span>전국 평균 · 예시</span></div></div>
 </section>
 
 <section class="wrap" id="search" style="padding-top:0">
 <div class="sec-head"><div><p class="num">01 — Search</p><h2>내 동네, 지금 <em>몇 점?</em></h2><p>아래는 예시 데이터 12개 지역입니다. 실제 데이터 연결 후 전체 167개 시·군·구를 검색할 수 있습니다.</p></div></div>
 <input type="search" id="q" placeholder="시·군·구 이름을 입력하세요 — 예: 화성시, 고흥군">
-<table style="margin-top:20px"><thead><tr><th>순위</th><th>지역</th><th>점수</th><th>단계</th></tr></thead><tbody id="regions"></tbody></table>
+<div class="table-wrap"><table style="margin-top:20px"><thead><tr><th>순위</th><th>지역</th><th>점수</th><th>단계</th></tr></thead><tbody id="regions"></tbody></table></div>
 <div class="note">점수 기준(예시): 75점 이상 양호, 55–74점 보통, 40–54점 주의, 40점 미만 위험. 인구 지수에 학교·상가·집값 신호를 더한 복합 점수입니다.</div>
 </section>
 
