@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="ko"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>사라지는 동네 탐지기 — 데이터탐정단</title><link rel="stylesheet" href="styles.css"></head><body>
+<header class="nav"><div class="wrap nav-in"><a class="logo" href="index.html">데이터<span>탐정단</span></a>
+<nav class="nav-links"><a href="index.html">허브</a><a href="score.html">점수 시리즈</a><a href="detector.html">사라지는 동네 탐지기</a></nav>
+<a class="btn small" href="score.html">점수 시리즈 →</a></div></header>
+<main>
+<section class="hero wrap">
+<p class="micro">Score Series · 1탄 · Case 01</p>
+<h1>사라지는 동네<br><em>탐지기.</em></h1>
+<p class="lede">인구만 보지 않습니다. 학교가 줄고, 상가가 비고, 집값이 흔들리는 신호를 함께 읽습니다. 167개 시·군·구를 하나의 점수로.</p>
+<div class="hero-cta"><a class="btn" href="#search">내 동네 검색하기 →</a><a class="btn ghost" href="#calc">내 동네 점수 계산하기</a></div>
+<div class="proof"><div><b>167</b><span>시·군·구</span></div><div><b>4</b><span>현장 신호</span></div><div><b>61</b><span>전국 평균 · 예시</span></div></div>
+</section>
+
+<section class="wrap" id="search" style="padding-top:0">
+<div class="sec-head"><div><p class="num">01 — Search</p><h2>내 동네, 지금 <em>몇 점?</em></h2><p>아래는 예시 데이터 12개 지역입니다. 실제 데이터 연결 후 전체 167개 시·군·구를 검색할 수 있습니다.</p></div></div>
+<input type="search" id="q" placeholder="시·군·구 이름을 입력하세요 — 예: 화성시, 고흥군">
+<table style="margin-top:20px"><thead><tr><th>순위</th><th>지역</th><th>점수</th><th>단계</th></tr></thead><tbody id="regions"></tbody></table>
+<div class="note">점수 기준(예시): 75점 이상 양호, 55–74점 보통, 40–54점 주의, 40점 미만 위험. 인구 지수에 학교·상가·집값 신호를 더한 복합 점수입니다.</div>
+</section>
+
+<section class="wrap" id="calc">
+<div class="sec-head"><div><p class="num">02 — Calculator</p><h2>만약 우리 동네에<br><em>사람이 돌아온다면?</em></h2><p>슬라이더를 움직여보세요. 인구 유입 시나리오에 따라 점수가 어떻게 바뀌는지 바로 계산합니다.</p></div></div>
+<div class="calc">
+<label>청년 인구 유입 <span class="val" id="pop-v">50</span></label><input type="range" id="pop" min="0" max="100" value="50">
+<label>학교 유지 · 신설 <span class="val" id="school-v">50</span></label><input type="range" id="school" min="0" max="100" value="50">
+<label>상가 · 상권 활력 <span class="val" id="shop-v">50</span></label><input type="range" id="shop" min="0" max="100" value="50">
+<label>집값 안정성 <span class="val" id="price-v">50</span></label><input type="range" id="price" min="0" max="100" value="50">
+<div class="result"><div><div class="micro" style="color:#8A8178">우리 동네 예상 점수</div><b id="calc-score">50점</b></div><span id="calc-stage" style="color:#CFC6B8">주의 — 변화가 필요한 동네</span></div>
+<p style="font-size:13px;color:var(--muted);margin-top:14px">계산식(예시): 인구 35% + 학교 25% + 상가 20% + 집값 20%. 실제 계산식은 데이터 연결 시 다시 공개합니다.</p>
+</div>
+</section>
+
+<section class="wrap">
+<div class="sec-head"><div><p class="num">03 — Signals</p><h2>탐지기가 보는<br><em>네 가지 신호.</em></h2></div></div>
+<div class="cards">
+<article class="card reveal"><div class="meta">Signal 01</div><h3>인구</h3><p>주민등록인구 추이. 한국고용정보원 지방소멸위험지수와 함께 봅니다.</p><div class="foot"><span>행정안전부 · 주민등록인구</span><span class="arrow">→</span></div></article>
+<article class="card reveal"><div class="meta">Signal 02</div><h3>학교</h3><p>학교 수와 학생 수의 변화. 학교가 사라지면 동네의 다음 세대가 사라집니다.</p><div class="foot"><span>학교알리미 공시정보</span><span class="arrow">→</span></div></article>
+<article class="card reveal"><div class="meta">Signal 03</div><h3>상가</h3><p>상가·상권 정보. 문 닫는 가게가 늘면 동네의 낮이 비어갑니다.</p><div class="foot"><span>소상공인시장진흥공단</span><span class="arrow">→</span></div></article>
+<article class="card reveal"><div class="meta">Signal 04</div><h3>집값</h3><p>아파트 실거래가. 집값은 동네에 대한 사람들의 투표입니다.</p><div class="foot"><span>국토교통부 · 실거래가</span><span class="arrow">→</span></div></article>
+</div>
+<div class="note">데이터 출처: data.go.kr — 주민등록인구, 상가(상권)정보, 아파트 매매 실거래가, 학교알리미 공시정보. 모두 2026-12-10 승인, 2028-12-10 만료. 이 페이지의 점수는 예시입니다.</div>
+</section>
+</main>
+<footer><div class="wrap big"><p class="micro" style="color:#8A8178">Next — 점수 시리즈 2탄</p><h2>다음은 <em>내땅작물점수</em>입니다.</h2><p>토양 데이터로 내 땅에 맞는 작물을 점수로 매깁니다.</p><div class="hero-cta"><a class="btn" href="score.html">점수 시리즈 보기 →</a></div></div>
+<div class="foot-bottom wrap"><span>© 2026 데이터탐정단</span><span>출처: data.go.kr · 점수는 예시입니다</span></div></footer>
+<script src="data.js"></script><script src="app.js"></script>
+</body></html>
