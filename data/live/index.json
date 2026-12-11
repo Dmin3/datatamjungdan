@@ -1,61 +1,61 @@
 {
-  "updatedAt": "2026-12-11T03:39:18.683Z",
+  "updatedAt": "2026-12-11T03:49:40.250Z",
   "source": "data.go.kr",
   "files": {
     "water.json": {
       "status": "live",
       "project": "water",
-      "updatedAt": "2026-12-11T03:39:18.683Z"
+      "updatedAt": "2026-12-11T03:49:40.250Z"
     },
     "algae.json": {
       "status": "live",
       "project": "water",
-      "updatedAt": "2026-12-11T03:39:18.683Z"
+      "updatedAt": "2026-12-11T03:49:40.250Z"
     },
     "tidal.json": {
       "status": "live",
       "project": "tidal",
-      "updatedAt": "2026-12-11T03:39:18.683Z"
+      "updatedAt": "2026-12-11T03:49:40.250Z"
     },
     "soil.json": {
       "status": "live",
       "project": "soil",
-      "updatedAt": "2026-12-11T03:39:18.683Z"
+      "updatedAt": "2026-12-11T03:49:40.250Z"
     },
     "price.json": {
       "status": "live",
       "project": "cart",
-      "updatedAt": "2026-12-11T03:39:18.683Z"
+      "updatedAt": "2026-12-11T03:49:40.250Z"
     },
     "fire.json": {
       "status": "live",
       "project": "tidal",
-      "updatedAt": "2026-12-11T03:39:18.683Z"
+      "updatedAt": "2026-12-11T03:49:40.250Z"
     },
     "building.json": {
       "status": "live",
       "project": "building",
-      "updatedAt": "2026-12-11T03:39:18.683Z"
+      "updatedAt": "2026-12-11T03:49:40.250Z"
     },
     "population.json": {
-      "status": "live",
-      "project": "detector",
-      "updatedAt": "2026-12-11T03:39:18.683Z"
+      "status": "error",
+      "error": "주민등록인구: HTTP_ERROR (returnReasonCode 04): HTTP 에러",
+      "updatedAt": "2026-12-11T03:49:40.250Z"
     },
     "commercial.json": {
       "status": "live",
       "project": "detector",
-      "updatedAt": "2026-12-11T03:39:18.683Z"
+      "updatedAt": "2026-12-11T03:49:40.250Z"
     },
     "apt.json": {
       "status": "live",
       "project": "detector",
-      "updatedAt": "2026-12-11T03:39:18.683Z"
+      "updatedAt": "2026-12-11T03:49:40.250Z"
     },
     "detector.json": {
       "status": "live",
       "project": "detector",
-      "updatedAt": "2026-12-11T03:39:18.683Z"
+      "updatedAt": "2026-12-11T03:49:40.250Z"
     }
   }
 }

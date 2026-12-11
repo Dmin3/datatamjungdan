@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-12-11T03:39:18.683Z",
+  "updatedAt": "2026-12-11T03:49:40.250Z",
   "status": "live",
   "file": "detector.json",
   "project": "detector",
@@ -10,7 +10,7 @@
   },
   "note": "인구 신호는 시도 단위 연말 인구의 전년 대비 증감률(대용)이다. 시·군·구 월별 인구를 주는 승인 API는 없다. 상가 신호는 시청 기준 반경 3km 내 상가 수, 집값 신호는 전월 실거래 건수(로그 스케일), 학교 신호는 학교 수(로그 스케일)다. 학교 신호는 SCHOOL_INFO_KEY 시크릿이 등록돼야 실제 데이터가 된다.",
   "schoolKeyPresent": true,
-  "averageScore": 68,
+  "averageScore": 72,
   "regions": [
     {
       "name": "화성시",
@@ -18,8 +18,8 @@
       "lawdCodes": [
         "41590"
       ],
-      "score": 36,
-      "stage": "위험",
+      "score": 61,
+      "stage": "보통",
       "signals": {
         "population": {
           "score": null,
@@ -27,16 +27,17 @@
           "trendPct": null,
           "latestYear": null,
           "prevYear": null,
+          "error": "주민등록인구: HTTP_ERROR (returnReasonCode 04): HTTP 에러",
           "source": "행정안전부 통계연보 지역별 주민등록인구(시도 단위 연말 인구)",
-          "level": "missing"
+          "level": "error"
         },
         "school": {
-          "score": null,
-          "count": null,
-          "status": "error",
-          "error": "학교알리미: resultCode success",
+          "score": 100,
+          "count": 195,
+          "status": "live",
+          "error": null,
           "source": "학교알리미 공시정보(학교기본정보)",
-          "level": "error"
+          "level": "real"
         },
         "commercial": {
           "score": 72,
@@ -63,6 +64,7 @@
         }
       },
       "weightsUsed": [
+        25,
         20,
         20
       ]
@@ -75,7 +77,7 @@
         "41463",
         "41465"
       ],
-      "score": 96,
+      "score": 97,
       "stage": "양호",
       "signals": {
         "population": {
@@ -84,16 +86,17 @@
           "trendPct": null,
           "latestYear": null,
           "prevYear": null,
+          "error": "주민등록인구: HTTP_ERROR (returnReasonCode 04): HTTP 에러",
           "source": "행정안전부 통계연보 지역별 주민등록인구(시도 단위 연말 인구)",
-          "level": "missing"
+          "level": "error"
         },
         "school": {
-          "score": null,
-          "count": null,
-          "status": "error",
-          "error": "학교알리미: resultCode success",
+          "score": 100,
+          "count": 201,
+          "status": "live",
+          "error": null,
           "source": "학교알리미 공시정보(학교기본정보)",
-          "level": "error"
+          "level": "real"
         },
         "commercial": {
           "score": 91,
@@ -120,6 +123,7 @@
         }
       },
       "weightsUsed": [
+        25,
         20,
         20
       ]
@@ -130,7 +134,7 @@
       "lawdCodes": [
         "41570"
       ],
-      "score": 99,
+      "score": 96,
       "stage": "양호",
       "signals": {
         "population": {
@@ -139,16 +143,17 @@
           "trendPct": null,
           "latestYear": null,
           "prevYear": null,
+          "error": "주민등록인구: HTTP_ERROR (returnReasonCode 04): HTTP 에러",
           "source": "행정안전부 통계연보 지역별 주민등록인구(시도 단위 연말 인구)",
-          "level": "missing"
+          "level": "error"
         },
         "school": {
-          "score": null,
-          "count": null,
-          "status": "error",
-          "error": "학교알리미: resultCode success",
+          "score": 90,
+          "count": 91,
+          "status": "live",
+          "error": null,
           "source": "학교알리미 공시정보(학교기본정보)",
-          "level": "error"
+          "level": "real"
         },
         "commercial": {
           "score": 98,
@@ -175,6 +180,7 @@
         }
       },
       "weightsUsed": [
+        25,
         20,
         20
       ]
@@ -186,7 +192,7 @@
         "44131",
         "44133"
       ],
-      "score": 100,
+      "score": 99,
       "stage": "양호",
       "signals": {
         "population": {
@@ -195,16 +201,17 @@
           "trendPct": null,
           "latestYear": null,
           "prevYear": null,
+          "error": "주민등록인구: HTTP_ERROR (returnReasonCode 04): HTTP 에러",
           "source": "행정안전부 통계연보 지역별 주민등록인구(시도 단위 연말 인구)",
-          "level": "missing"
+          "level": "error"
         },
         "school": {
-          "score": null,
-          "count": null,
-          "status": "error",
-          "error": "학교알리미: resultCode success",
+          "score": 98,
+          "count": 139,
+          "status": "live",
+          "error": null,
           "source": "학교알리미 공시정보(학교기본정보)",
-          "level": "error"
+          "level": "real"
         },
         "commercial": {
           "score": 100,
@@ -231,6 +238,7 @@
         }
       },
       "weightsUsed": [
+        25,
         20,
         20
       ]
@@ -253,16 +261,17 @@
           "trendPct": null,
           "latestYear": null,
           "prevYear": null,
+          "error": "주민등록인구: HTTP_ERROR (returnReasonCode 04): HTTP 에러",
           "source": "행정안전부 통계연보 지역별 주민등록인구(시도 단위 연말 인구)",
-          "level": "missing"
+          "level": "error"
         },
         "school": {
-          "score": null,
-          "count": null,
-          "status": "error",
-          "error": "학교알리미: resultCode success",
+          "score": 100,
+          "count": 195,
+          "status": "live",
+          "error": null,
           "source": "학교알리미 공시정보(학교기본정보)",
-          "level": "error"
+          "level": "real"
         },
         "commercial": {
           "score": 100,
@@ -289,6 +298,7 @@
         }
       },
       "weightsUsed": [
+        25,
         20,
         20
       ]
@@ -308,14 +318,15 @@
           "trendPct": null,
           "latestYear": null,
           "prevYear": null,
+          "error": "주민등록인구: HTTP_ERROR (returnReasonCode 04): HTTP 에러",
           "source": "행정안전부 통계연보 지역별 주민등록인구(시도 단위 연말 인구)",
-          "level": "missing"
+          "level": "error"
         },
         "school": {
           "score": null,
           "count": null,
           "status": "error",
-          "error": "학교알리미: resultCode fail",
+          "error": "45130: 학교알리미: resultCode fail (해당 시도 및 시군구에 데이터가 존재하지 않습니다.)",
           "source": "학교알리미 공시정보(학교기본정보)",
           "level": "error"
         },
@@ -354,7 +365,7 @@
       "lawdCodes": [
         "47210"
       ],
-      "score": 82,
+      "score": 79,
       "stage": "양호",
       "signals": {
         "population": {
@@ -363,16 +374,17 @@
           "trendPct": null,
           "latestYear": null,
           "prevYear": null,
+          "error": "주민등록인구: HTTP_ERROR (returnReasonCode 04): HTTP 에러",
           "source": "행정안전부 통계연보 지역별 주민등록인구(시도 단위 연말 인구)",
-          "level": "missing"
+          "level": "error"
         },
         "school": {
-          "score": null,
-          "count": null,
-          "status": "error",
-          "error": "학교알리미: resultCode success",
+          "score": 74,
+          "count": 40,
+          "status": "live",
+          "error": null,
           "source": "학교알리미 공시정보(학교기본정보)",
-          "level": "error"
+          "level": "real"
         },
         "commercial": {
           "score": 91,
@@ -399,6 +411,7 @@
         }
       },
       "weightsUsed": [
+        25,
         20,
         20
       ]
@@ -418,14 +431,15 @@
           "trendPct": null,
           "latestYear": null,
           "prevYear": null,
+          "error": "주민등록인구: HTTP_ERROR (returnReasonCode 04): HTTP 에러",
           "source": "행정안전부 통계연보 지역별 주민등록인구(시도 단위 연말 인구)",
-          "level": "missing"
+          "level": "error"
         },
         "school": {
           "score": null,
           "count": null,
           "status": "error",
-          "error": "학교알리미: resultCode fail",
+          "error": "42180: 학교알리미: resultCode fail (해당 시도 및 시군구에 데이터가 존재하지 않습니다.)",
           "source": "학교알리미 공시정보(학교기본정보)",
           "level": "error"
         },
@@ -464,8 +478,8 @@
       "lawdCodes": [
         "46810"
       ],
-      "score": 38,
-      "stage": "위험",
+      "score": 50,
+      "stage": "주의",
       "signals": {
         "population": {
           "score": null,
@@ -473,16 +487,17 @@
           "trendPct": null,
           "latestYear": null,
           "prevYear": null,
+          "error": "주민등록인구: HTTP_ERROR (returnReasonCode 04): HTTP 에러",
           "source": "행정안전부 통계연보 지역별 주민등록인구(시도 단위 연말 인구)",
-          "level": "missing"
+          "level": "error"
         },
         "school": {
-          "score": null,
-          "count": null,
-          "status": "error",
-          "error": "학교알리미: resultCode success",
+          "score": 68,
+          "count": 29,
+          "status": "live",
+          "error": null,
           "source": "학교알리미 공시정보(학교기본정보)",
-          "level": "error"
+          "level": "real"
         },
         "commercial": {
           "score": 76,
@@ -509,6 +524,7 @@
         }
       },
       "weightsUsed": [
+        25,
         20,
         20
       ]
@@ -519,7 +535,7 @@
       "lawdCodes": [
         "46860"
       ],
-      "score": 45,
+      "score": 53,
       "stage": "주의",
       "signals": {
         "population": {
@@ -528,16 +544,17 @@
           "trendPct": null,
           "latestYear": null,
           "prevYear": null,
+          "error": "주민등록인구: HTTP_ERROR (returnReasonCode 04): HTTP 에러",
           "source": "행정안전부 통계연보 지역별 주민등록인구(시도 단위 연말 인구)",
-          "level": "missing"
+          "level": "error"
         },
         "school": {
-          "score": null,
-          "count": null,
-          "status": "error",
-          "error": "학교알리미: resultCode success",
+          "score": 67,
+          "count": 28,
+          "status": "live",
+          "error": null,
           "source": "학교알리미 공시정보(학교기본정보)",
-          "level": "error"
+          "level": "real"
         },
         "commercial": {
           "score": 90,
@@ -564,6 +581,7 @@
         }
       },
       "weightsUsed": [
+        25,
         20,
         20
       ]
@@ -574,8 +592,8 @@
       "lawdCodes": [
         "47940"
       ],
-      "score": 36,
-      "stage": "위험",
+      "score": 42,
+      "stage": "주의",
       "signals": {
         "population": {
           "score": null,
@@ -583,16 +601,17 @@
           "trendPct": null,
           "latestYear": null,
           "prevYear": null,
+          "error": "주민등록인구: HTTP_ERROR (returnReasonCode 04): HTTP 에러",
           "source": "행정안전부 통계연보 지역별 주민등록인구(시도 단위 연말 인구)",
-          "level": "missing"
+          "level": "error"
         },
         "school": {
-          "score": null,
-          "count": null,
-          "status": "error",
-          "error": "학교알리미: resultCode success",
+          "score": 53,
+          "count": 13,
+          "status": "live",
+          "error": null,
           "source": "학교알리미 공시정보(학교기본정보)",
-          "level": "error"
+          "level": "real"
         },
         "commercial": {
           "score": 71,
@@ -619,6 +638,7 @@
         }
       },
       "weightsUsed": [
+        25,
         20,
         20
       ]
@@ -629,7 +649,7 @@
       "lawdCodes": [
         "36110"
       ],
-      "score": 96,
+      "score": 95,
       "stage": "양호",
       "signals": {
         "population": {
@@ -638,16 +658,17 @@
           "trendPct": null,
           "latestYear": null,
           "prevYear": null,
+          "error": "주민등록인구: HTTP_ERROR (returnReasonCode 04): HTTP 에러",
           "source": "행정안전부 통계연보 지역별 주민등록인구(시도 단위 연말 인구)",
-          "level": "missing"
+          "level": "error"
         },
         "school": {
-          "score": null,
-          "count": null,
-          "status": "error",
-          "error": "학교알리미: resultCode success",
+          "score": 94,
+          "count": 108,
+          "status": "live",
+          "error": null,
           "source": "학교알리미 공시정보(학교기본정보)",
-          "level": "error"
+          "level": "real"
         },
         "commercial": {
           "score": 92,
@@ -674,6 +695,7 @@
         }
       },
       "weightsUsed": [
+        25,
         20,
         20
       ]
