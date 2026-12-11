@@ -151,7 +151,16 @@ async function fetchText(url, params, label) {
     throw e;
   }
   const text = await res.text();
-  if (!res.ok) throw new Error(`${label}: HTTP ${res.status}`);
+  // ⚠️ HTTP 에러는 본문 첫 300자를 함께 남긴다. 게이트웨이/제공처가
+  // 돌려주는 cmmMsgHeader(resultCode·resultMsg)가 400의 진짜 원인을
+  // 말해주기 때문이다. 이전에는 "HTTP 400"만 남겨 원인을 알 수 없었다
+  // (run #10의 400이 사실은 "서비스 없음" 12번이었음을 뒤늦게 알았다).
+  // 본문에 키가 찍혀 있을 가능성에 대비해 키 문자열은 마스킹한다.
+  if (!res.ok) {
+    const safe = KEY ? text.split(KEY).join('[KEY]') : text;
+    const snippet = safe.replace(/\s+/g, ' ').trim().slice(0, 300);
+    throw new Error(`${label}: HTTP ${res.status}${snippet ? ` — ${snippet}` : ''}`);
+  }
   return text;
 }
 async function fetchJson(url, params, label) {
@@ -611,42 +620,62 @@ function scorePopTrend(pct) {
 // ---- 시군구 월별 인구 (신규 API, 2026-12-11 승인) ----
 // 행정안전부_법정동별(행정동 통반단위) 성/연령별 주민등록 인구수
 // (개발계정, 자동승인, 만료 2028-12-11, 승인 총 13건).
-// 베이스 URL은 공식 카탈로그 JSON
-// (https://www.data.go.kr/catalog/15108074/openapi.json)에서 확인:
-// https://apis.data.go.kr/1741000/stdgSexdAgePpltn
+// 근본 원인 - 게이트웨이 경로에 오퍼레이션명이 빠졌다 (2026-12-11,
+// run #10 400 전수 분석, 더미 키로 게이트웨이 직접 프로브해 확인).
+// 카탈로그 openapi.json의 contentUrl은
+//   https://apis.data.go.kr/1741000/stdgSexdAgePpltn
+// 인데, 이 경로로 호출하면 게이트웨이가 서비스를 찾지 못해
+//   HTTP 400 + NO_OPENAPI_SERVICE_ERROR (returnReasonCode 12,
+//   "해당 오픈API 서비스가 없거나 폐기됨")를 돌려준다.
+//   파라미터와 무관하게 400이 났다(type 대소문자·lv·stdgCd 유무를
+//   바꿔도 전부 동일). 반면 오퍼레이션명을 붙인 경로
+//   https://apis.data.go.kr/1741000/stdgSexdAgePpltn/selectStdgSexdAgePpltn
+//   (스웨거 oprtinUrl의 경로 부분과 gwSvcNm selectStdgSexdAgePpltn이
+//   일치)는 같은 더미 키에 HTTP 403 + SERVICE_KEY_IS_NOT_REGISTERED_ERROR
+//   (returnReasonCode 30)를 돌려준다 - 게이트웨이가 서비스를 찾고
+//   키 검증 단계까지 간 것이다. 즉 run #9/#10의 400은 파라미터 오류가
+//   아니라 경로 오류였다. 이전 수정(e74256c)이 지목한 stdgCd 누락·
+//   numOfRows 1000·필드명 불일치는 스펙상 맞는 지적이었으나(아래 참조)
+//   run #10의 400 원인이 아니었다 - 요청이 제공처에 닿지도 않았기
+//   때문이다. 그래서 월 탐색이 202611→202608까지 거슬러 간 것도
+//   공표 지연이 아니라, 모든 월이 경로 400이었기 때문이다
+//   (에러 문구에 보이는 202608은 시도한 마지막 월일 뿐이다).
+//   파일데이터 버전 _20261130이 있어 최신 월은 202611일 가능성이 크다.
 // 파라미터는 공식 상세 스펙
 // (https://www.data.go.kr/tcs/dss/selectApiDataDetailView.do?publicDataPk=15108074,
-// swaggerOprtinVOs)에서 2026-12-11 확인 — 추측 아님:
+// swaggerOprtinVOs, 2026-12-11 원본 HTML에서 직접 추출해 확인):
 //   - serviceKey: 필수.
-//   - stdgCd(법정동코드): 필수. 예시값 1111014000(10자리 법정동 코드).
-//     ⚠️ 근본 원인 1: 이전 코드는 이 필수 파라미터를 아예 보내지 않아
-//     매 호출마다 HTTP 400이 났다. 월 탐색이 202611→202608까지 거슬러
-//     간 것도 공표 지연이 아니라, 모든 월이 400이었기 때문이다.
-//   - srchFrYm/srchToYm(조회시작/종료년월 YYYYMM): 필수. srchFrYm은
-//     2022.10부터 조회 가능, srchToYm은 3개월 기간 내로 설정. 단월
-//     조회(srchFrYm == srchToYm)는 3개월 제한에 걸리지 않는다.
+//   - stdgCd(법정동코드): 필수. 예시값 1111014000(10자리 실제 법정동 코드).
+//     주의: 스펙이 '법정동코드'라고만 하고, lv=6(단일 시군구)일 때
+//     시군구 코드(+00000, 예: 4159000000)를 받는지 실제 법정동 코드를
+//     요구하는지 명시하지 않는다. 유효한 키 없이 이를 검증할 방법이
+//     없어, 아래 5가지 조회 패턴을 순서대로 프로브하고 화성시 기준
+//     검증(코드/이름 매칭 + 합계 500~2,000,000)을 통과한 첫 패턴을
+//     쓴다. 패딩 코드가 제공처에서 거부되면 그때의 에러 본문이
+//     fetchText에 의해 로그에 남으므로 다음 수정 때 원인을 알 수 있다.
+//   - srchFrYm/srchToYm(조회시작/종료년월): 필수. 예시값 "202210"
+//     (YYYYMM, 점 없음). srchFrYm은 2022.10부터, srchToYm은 3개월
+//     기간 내 - 단월 조회(srchFrYm == srchToYm)는 범위 제한에 안 걸린다.
 //   - lv(조회결과구분): 1 광역시도, 2 시군구, 3 읍면동, 4 읍면동 통반
 //     (기본값 4), 5 단일 시도, 6 단일 시군구, 7 단일 리동.
-//     → 시군구 단위는 lv=2가 맞다(이전 추측이 맞았고, lv=3은 읍면동이다).
 //   - regSeCd(등록구분): 1 전체(기본값 1), 2 거주자, 3 거주불명자, 4 재외국민.
-//   - type: XML, JSON(기본값 XML) — 스펙 표기 그대로 대문자 'JSON'을 보낸다.
-//   - numOfRows: 1~100(기본값 10). ⚠️ 근본 원인 2: 이전 코드는 1000을
-//     보내 이것만으로도 HTTP 400 사유였다. 이제 100을 쓴다.
+//   - type: XML, JSON(기본값 XML) - 스펙 표기 그대로 대문자 'JSON'을 보낸다.
+//     (게이트웨이는 type 대소문자·생략 모두에서 서비스를 찾았으므로,
+//     type은 run #10의 400 원인이 아니다.)
+//   - numOfRows: 1~100(기본값 10). 1000을 보내면 스펙 위반이다.
 //   - pageNo: 기본값 1.
 // 응답 행 필드(스펙 resList 기준): statsYm(통계년월), stdgCd(법정동코드),
 // ctpvNm(시도명), sggNm(시군구명), stdgNm(법정동명), liNm(리명),
 // admmCd(행정기관코드), dongNm(행정동명), tong, ban,
 // totNmprCnt(총인구수), maleNmprCnt, femlNmprCnt, 연령별 ….
-// ⚠️ 근본 원인 3: 이전 코드는 totPpltnCo/총인구수, ctprvnNm/signguNm를
-// 찾아 400이 고쳐져도 총인구수를 못 읽었을 것이다. 아래는 스펙 키 우선,
-// 구 키는 폴백으로만 둔다.
-// stdgCd 값은 스펙이 '법정동코드'라고만 하고, lv=6(단일 시군구)일 때
-// 시군구 코드(+00000)를 받는지 실제 법정동 코드를 요구하는지 명시하지
-// 않는다. 그래서 아래 5가지 조회 패턴을 순서대로 프로브하고, 화성시
-// 기준으로 응답 형태를 검증(코드/이름 매칭 + 합계 500~2,000,000)한
-// 첫 패턴을 그 월의 패턴으로 채택한다. 검증에 실패한 패턴은 조용히
-// 받아들이지 않고 에러로 기록한다.
-const MONTHLY_POP_URL = `${API_BASE}/1741000/stdgSexdAgePpltn`;
+// 파일데이터 직접 다운로드 대안 검토 (2026-12-11): 같은 데이터의 월간
+// CSV(행정안전부_지역별(법정동) 성별 연령별 주민등록 인구수_20261130,
+// 18,628행)는 "로그인 없이 다운로드"로 표기돼 있으나, 실제 다운로드
+// 흐름은 다운로드 횟수 제한 모달 + 자동등록방지 문자(CAPTCHA) 확인
+// (/cmm/cmm/check-reset.json)을 거치므로 GitHub Actions 배치에서
+// 자동화할 수 없다. 월별 파일 버전 탐색도 별도 작업이 필요하다.
+// 그래서 파일데이터 경로는 채택하지 않고 OpenAPI 경로 수정을 택한다.
+const MONTHLY_POP_URL = `${API_BASE}/1741000/stdgSexdAgePpltn/selectStdgSexdAgePpltn`;
 // 조회 패턴. scope가 'gu'면 구 코드마다 stdgCd=구코드+'00000'으로 조회,
 // 'sido'면 시도 2자리+'00000000', 'none'이면 stdgCd 없이 전국 조회.
 const MONTHLY_POP_PATTERNS = [
@@ -1201,7 +1230,7 @@ async function collectDetector() {
     file: 'detector.json', project: 'detector', projectName: '사라지는 동네 탐지기',
     source: 'data.go.kr 주민등록인구(시군구 월별)·상가·아파트 실거래가 + 학교알리미 공시정보',
     period: { aptMonth: yyyymm, populationMonth: monthlyPop ? monthlyPop.month : null, populationPrevMonth: monthlyPop ? monthlyPop.prevMonth : null, populationLv: monthlyPop ? monthlyPop.lv : null, populationPattern: monthlyPop ? monthlyPop.pattern : null },
-    note: '인구 신호는 시군구 월별 실측이다: 행정안전부_법정동별 성/연령별 주민등록 인구수(1741000/stdgSexdAgePpltn, lv=2 시군구 단위, 단월 조회, 등록구분 전체, stdgCd 필수·numOfRows≤100 — 공식 상세 스펙 확인)에서 최신 월과 1년 전 동월의 시군구 합계를 구해 전년 동월 대비 증감률로 점수를 낸다. stdgCd 해석이 스펙에 명시돼 있지 않아 lv6-단일/ lv2-구/ lv2-전국/ lv2-시도/ lv3-구 5가지 패턴을 화성시 기준으로 프로브해 검증된 첫 패턴을 쓴다(채택 패턴은 period.populationPattern). 월별 API가 실패하면 구 연보 시도 추이(level:"real-sido")로 폴백하고, 그것도 안 되면 이전 실행의 추이를 level:"stale"로 재사용하고 출처 시점을 표기한다(추이를 지어내지 않는다). 상가 신호는 시청 기준 반경 3km 내 상가 수, 집값 신호는 전월 실거래 건수(로그 스케일), 학교 신호는 학교 수(로그 스케일, 학교알리미 공식 시도시군구코드표 기준 — 강원 51/전북 52 특별자치도 코드 적용)다. 학교 신호는 SCHOOL_INFO_KEY 시크릿이 등록돼야 실제 데이터가 된다.',
+    note: '인구 신호는 시군구 월별 실측이다: 행정안전부_법정동별 성/연령별 주민등록 인구수(1741000/stdgSexdAgePpltn/selectStdgSexdAgePpltn — 카탈로그 contentUrl에는 오퍼레이션명이 빠져 있어 bare 경로로는 게이트웨이 400/12 "서비스 없음"이 났다. 2026-12-11 더미 키 프로브로 확인하고 경로를 고쳤다, lv=2 시군구 단위, 단월 조회, 등록구분 전체, stdgCd 필수·numOfRows≤100 — 공식 상세 스펙 확인)에서 최신 월과 1년 전 동월의 시군구 합계를 구해 전년 동월 대비 증감률로 점수를 낸다. stdgCd 해석이 스펙에 명시돼 있지 않아 lv6-단일/ lv2-구/ lv2-전국/ lv2-시도/ lv3-구 5가지 패턴을 화성시 기준으로 프로브해 검증된 첫 패턴을 쓴다(채택 패턴은 period.populationPattern). 월별 API가 실패하면 구 연보 시도 추이(level:"real-sido")로 폴백하고, 그것도 안 되면 이전 실행의 추이를 level:"stale"로 재사용하고 출처 시점을 표기한다(추이를 지어내지 않는다). 상가 신호는 시청 기준 반경 3km 내 상가 수, 집값 신호는 전월 실거래 건수(로그 스케일), 학교 신호는 학교 수(로그 스케일, 학교알리미 공식 시도시군구코드표 기준 — 강원 51/전북 52 특별자치도 코드 적용)다. 학교 신호는 SCHOOL_INFO_KEY 시크릿이 등록돼야 실제 데이터가 된다.',
     schoolKeyPresent: Boolean(SCHOOL_KEY),
     averageScore: scored.length ? Math.round(scored.reduce((a, r) => a + r.score, 0) / scored.length) : null,
     regions,
