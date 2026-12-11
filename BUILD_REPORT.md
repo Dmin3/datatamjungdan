@@ -177,6 +177,22 @@
   - `node --check` 통과. 테스트 중 하네스 실수로 env 설정 순서가 틀려 실제 data.go.kr에 TESTKEY로 요청이 나간 적이 있으나(400 응답), 실제 키는 사용되지 않았고 이후 하네스를 수정해 목 서버로만 검증했다.
 - **아직 라이브 아님:** 수정본을 main에 푸시한 뒤 GitHub Actions → "Fetch live public data" → Run workflow 수동 실행이 필요하다(워크플로는 스크립트 변경에 자동 실행되지 않는다). 실행 성공 후 확인할 것: `data/live/detector.json`의 `period.populationMonth`가 202611(또는 그에 준하는 최신 월)인지, 인구 신호 `level`이 `"real"`인지, `trendPct`가 지역별 실측 증감률인지. lv=2가 실제로 시군구 단위가 아니면 첫 실행에서 월별 수집이 실패하고 연보 폴백으로 남을 수 있다 — 그 경우 로그의 lv 관련 에러 문구를 보고 lv 값을 조정해야 한다.
 
+## Detector — 시군구 월별 인구 HTTP 400 수정 (run #9, 2026-12-11 17:06 KST)
+
+- **운영 증거:** 워크플로 run #9(2026-12-11 17:06 KST, detector.json updatedAt 2026-12-11T08:07:05.297Z, 평균 75점)에서 12개 지역 인구 신호가 전부 level "error", 에러 `시군구 월별 인구 202608(lv=3): HTTP 400 | 연보 폴백 실패: 주민등록인구: HTTP_ERROR (returnReasonCode 04)`. period.populationMonth/PrevMonth/Lv 전부 null. 학교·상가·집값 신호는 live였다.
+- **근본 원인 3가지 — 공식 상세 스펙에서 확인** (https://www.data.go.kr/tcs/dss/selectApiDataDetailView.do?publicDataPk=15108074, swaggerOprtinVOs; 이전 코드는 상세 페이지 요약 + wikidocs 정리만 보고 추측했다):
+  1. `stdgCd`(법정동코드)가 **필수**인데 이전 코드는 아예 보내지 않았다 → 매 호출 HTTP 400. 월 탐색이 202611→202608까지 거슬러 간 것은 공표 지연이 아니라 모든 월이 400이었기 때문이다.
+  2. `numOfRows` 범위가 **1~100**인데 이전 코드는 1000을 보냈다 → 이것만으로도 HTTP 400 사유였다.
+  3. 응답 필드명이 스펙과 달랐다: 실제 키는 `totNmprCnt`(총인구수), `statsYm`, `ctpvNm`, `sggNm`, `stdgNm`, `admmCd`인데 이전 코드는 `totPpltnCo`/`총인구수`, `ctprvnNm`, `signguNm`를 찾아 400이 고쳐져도 총인구수를 못 읽었을 것이다.
+- **공식 스펙으로 확정된 파라미터:** 엔드포인트 `https://apis.data.go.kr/1741000/stdgSexdAgePpltn`(카탈로그 openapi.json `contentUrl` 재확인). `serviceKey` 필수, `stdgCd` 필수(예시값 1111014000, 10자리 법정동 코드), `srchFrYm`/`srchToYm` 필수(srchFrYm 2022.10부터, srchToYm은 3개월 기간 내 — 단월 조회는 범위 제한에 안 걸림), `lv`: 1 광역시도 / **2 시군구** / 3 읍면동 / 4 읍면동 통반(기본값 4) / 5 단일 시도 / **6 단일 시군구** / 7 단일 리동 → lv=2가 시군구 단위라는 이전 추측이 맞았고 lv=3은 읍면동이었다. `regSeCd`: 1 전체(기본값), `type`: XML/JSON(기본값 XML — 스펙 표기 그대로 대문자 `JSON`을 보낸다), `numOfRows`: 1~100(기본값 10), `pageNo`: 기본값 1.
+- **수정 (`scripts/fetch-live-data.js`):**
+  - `stdgCd`를 필수로 보내고 `numOfRows`를 100으로, `type`을 `JSON`으로 바꿨다.
+  - 응답 필드 매핑을 스펙 키 우선(`totNmprCnt`, `statsYm`, `ctpvNm`, `sggNm`, `stdgNm`, `admmCd`)으로 고쳤다(구 키는 폴백으로만 둔다).
+  - stdgCd 값이 스펙에 '법정동코드'라고만 하고 lv=6일 때 시군구 코드(+00000)를 받는지 실제 법정동 코드를 요구하는지 명시돼 있지 않아, 5가지 조회 패턴을 순서대로 프로브하고 화성시 기준으로 검증(코드/이름 매칭 + 합계 500~2,000,000)한 첫 패턴을 그 월의 패턴으로 채택한다: `lv6-gu`(lv=6, stdgCd=구코드+00000, 구별 조회) → `lv2-gu`(lv=2, 같은 stdgCd) → `lv2-nationwide`(lv=2, stdgCd 없이 전국 1회 조회 후 전 지역 재사용) → `lv2-sido`(lv=2, stdgCd=시도2자리+00000000) → `lv3-gu`(lv=3, 읍면동 행 합산). 채택된 패턴이 특정 지역에서 실패하면 나머지 패턴을 그 지역에 한해 시도한다. 채택 패턴은 `period.populationPattern`에 기록한다.
+  - 월 탐색은 전월(202611)부터 최대 4개월 거슬러 찾는 기존 로직 유지. 파일데이터 `지역별(법정동) 성별 연령별 주민등록 인구수_20261130`이 존재해 202611이 최신 월일 가능성이 크다.
+- **Mock 검증 (2026-12-11, /tmp 목 서버, 실제 키 미사용, 목 데이터 삭제됨):** 스펙을 그대로 흉내 낸 목(필수 stdgCd 누락·numOfRows>100이면 HTTP 400, 스펙 필드명으로 응답). ① 구 파라미터(stdgCd 없음, numOfRows=1000) → HTTP 400 재현(run #9과 동일). ② 정상 경로: 패턴 `lv6-gu` 채택, 월 202611, 12개 지역 전부 실측(화성 980,000명 +1.03%, 용인 3개 구 합산 1,080,000명). ③ lv=6이 패딩된 stdgCd를 거부하는 엄격한 목 → `lv2-gu`로 폴백 채택, 12개 지역 전부 실측. `node --check` 통과.
+- **아직 라이브 아님:** 수정본을 main에 푸시한 뒤 GitHub Actions → "Fetch live public data" → Run workflow 수동 실행이 필요하다. 실행 성공 후 확인할 것: `data/live/detector.json`의 `period.populationMonth`가 202611인지, 인구 신호 `level`이 `"real"`인지, `period.populationPattern`이 어떤 패턴인지(어떤 패턴이 실제 API에서 통했는지 — 다음 수정 때 중요하다). 모든 패턴이 실패하면 로그의 패턴별 에러 문구를 보고 stdgCd 값을 조정해야 한다(예: 실제 법정동 코드 필요 여부).
+
 ## What remains
 1. **Live-data fix not yet live (2026-12-11 14:05):** 수정된 `scripts/fetch-live-data.js`(타임아웃 수정 포함)를 main에 푸시한 뒤, GitHub Actions → "Fetch live public data" → Run workflow (workflow_dispatch)로 수동 실행해야 한다. run #7은 타임아웃이 없어 25분 넘게 멈춰 취소 중이다. 워크플로는 스크립트 변경에 자동 실행되지 않는다. 실행 성공 후 `data/live/*.json`이 고쳐졌는지 확인해야 수정이 라이브로 확인된다. (워크플로 파일 자체는 2026-12-11 브라우저로 생성돼 첫 실행 #1 성공함.)
 2. Custom domain — not bought; currently on datatamjungdan.vercel.app.
