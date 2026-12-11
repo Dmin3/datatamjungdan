@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html lang="ko"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>사라지는 동네 탐지기 — 데이터탐정단</title><meta name="description" content="인구·학교·상가·집값 신호를 합쳐 동네 소멸 위험을 점수로 보여줍니다. 167개 시·군·구. 예시 점수.">
+<title>사라지는 동네 탐지기 — 데이터탐정단</title><meta name="description" content="인구·학교·상가·집값 신호를 합쳐 동네 소멸 위험을 점수로 보여줍니다. 167개 시·군·구. 실제 데이터가 있으면 실제 점수, 없으면 예시 점수.">
 <meta property="og:title" content="사라지는 동네 탐지기 — 데이터탐정단"><meta property="og:description" content="인구·학교·상가·집값 신호를 합쳐 동네 소멸 위험을 점수로 보여줍니다."><meta property="og:type" content="website"><meta property="og:url" content="https://datatamjungdan.vercel.app/detector"><meta property="og:site_name" content="데이터탐정단">
 <meta name="twitter:card" content="summary"><meta name="twitter:title" content="사라지는 동네 탐지기 — 데이터탐정단"><meta name="twitter:description" content="인구·학교·상가·집값 신호를 합쳐 동네 소멸 위험을 점수로 보여줍니다.">
 <link rel="stylesheet" href="styles.css"></head><body>
@@ -17,13 +17,11 @@
 </section>
 
 <section class="wrap" id="search" style="padding-top:0">
-<div class="sec-head"><div><p class="num">01 — Search</p><h2>내 동네, 지금 <em>몇 점?</em></h2><p>아래는 예시 데이터 12개 지역입니다. 실제 데이터 연결 후 전체 167개 시·군·구를 검색할 수 있습니다.</p></div></div>
+<div class="sec-head"><div><p class="num">01 — Search</p><h2>내 동네, 지금 <em>몇 점?</em></h2><p>아래는 12개 지역 점수입니다. 실제 데이터가 있으면 실제 점수가, 없으면 예시 점수가 표시됩니다.</p></div></div>
 <input type="search" id="q" placeholder="시·군·구 이름을 입력하세요 — 예: 화성시, 고흥군">
 <div class="table-wrap"><table style="margin-top:20px"><thead><tr><th>순위</th><th>지역</th><th>점수</th><th>단계</th></tr></thead><tbody id="regions"></tbody></table></div>
-<div class="live-box" data-live-file="population.json"><p class="micro">실제 데이터 — 인구</p><p>주민등록인구 실제 데이터가 아직 연결되지 않았습니다. 월 1회 배치(data/live/population.json)가 실행되면 시도별 실제 인구가 여기에 표시됩니다.</p></div>
-<div class="live-box" data-live-file="apt.json"><p class="micro">실제 데이터 — 집값</p><p>아파트 실거래가 실제 데이터가 아직 연결되지 않았습니다. 월 1회 배치(data/live/apt.json)가 실행되면 강남구 샘플 지역의 실제 거래 중위가가 여기에 표시됩니다.</p></div>
-<div class="live-box" data-live-file="commercial.json"><p class="micro">실제 데이터 — 상가</p><p>상가(상권) 실제 데이터가 아직 연결되지 않았습니다. 월 1회 배치(data/live/commercial.json)가 실행되면 강남역 반경 500m 실제 상가 수가 여기에 표시됩니다.</p></div>
-<div class="note">점수 기준(예시): 75점 이상 양호, 55–74점 보통, 40–54점 주의, 40점 미만 위험. 인구 지수에 학교·상가·집값 신호를 더한 복합 점수입니다.</div>
+<div class="live-box" data-live-file="detector.json"><p class="micro">실제 데이터 — 탐지기 종합</p><p>탐지기 실제 데이터가 아직 연결되지 않았습니다. 월 1회 배치(data/live/detector.json)가 실행되면 인구·학교·상가·집값 4개 신호로 계산한 실제 점수가 여기에 표시됩니다.</p></div>
+<div class="note">점수 기준: 75점 이상 양호, 55–74점 보통, 40–54점 주의, 30–39점 위험, 30점 미만 고위험. 인구 35% + 학교 25% + 상가 20% + 집값 20% 가중합입니다. 인구 신호는 시도 단위 연말 인구 추이(대용)이며, 학교 신호는 학교알리미 키 등록 후 실제 데이터가 됩니다. 신호별 원본은 data/live/population.json · commercial.json · apt.json에서 확인할 수 있습니다.</div>
 </section>
 
 <section class="wrap" id="calc">
@@ -50,6 +48,6 @@
 </section>
 </main>
 <footer><div class="wrap big"><p class="micro" style="color:#8A8178">Next — 점수 시리즈 2탄</p><h2>다음은 <em>내땅작물점수</em>입니다.</h2><p>토양 데이터로 내 땅에 맞는 작물을 점수로 매깁니다.</p><div class="hero-cta"><a class="btn" href="score.html">점수 시리즈 보기 →</a></div></div>
-<div class="foot-bottom wrap"><span>© 2026 데이터탐정단</span><span>출처: data.go.kr · 점수는 예시입니다</span></div></footer>
+<div class="foot-bottom wrap"><span>© 2026 데이터탐정단</span><span>출처: data.go.kr · 학교알리미 · 실제 데이터가 있으면 실제 점수, 없으면 예시 점수</span></div></footer>
 <script src="data.js"></script><script src="app.js"></script>
 </body></html>

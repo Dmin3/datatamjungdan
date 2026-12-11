@@ -18,25 +18,51 @@ const path = require('path');
 
 const API_BASE = process.env.DATA_GO_KR_API_BASE || 'https://apis.data.go.kr';
 const KEY = process.env.DATA_GO_KR_KEY || '';
+// 학교알리미 키는 data.go.kr 키와 별개다 (schoolinfo.go.kr에서 발급).
+// 없으면 학교 신호는 'pending'으로 두고 나머지 신호만으로 점수를 낸다.
+const SCHOOL_KEY = process.env.SCHOOL_INFO_KEY || '';
+const SCHOOL_BASE = process.env.SCHOOLINFO_API_BASE || 'https://www.schoolinfo.go.kr';
 const OUT_DIR = path.join(__dirname, '..', 'data', 'live');
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 // ---- tiny XML helpers (data.go.kr 응답은 <item>들의 평면 목록이다) ----
+// 일부 API는 <item>이 아닌 태그로 반복 레코드를 돌려주거나, 태그에 속성이
+// 붙어 있다. 그래서 속성 허용 + 가장 많이 반복되는 태그를 레코드로 삼는
+// 일반 폴백까지 둔다.
 function parseXmlItems(xml) {
-  const items = [];
-  let blocks = xml.match(/<item>[\s\S]*?<\/item>/g) || [];
+  const strip = xml.replace(/<\?xml[^?]*\?>/g, '');
+  const body = (strip.match(/<body[^>]*>([\s\S]*)<\/body>/i) || [null, strip])[1];
+  const itemsArea = (body.match(/<items[^>]*>([\s\S]*)<\/items>/i) || [null, body])[1];
+  let blocks = itemsArea.match(/<item\b[^>]*>[\s\S]*?<\/item>/gi) || [];
   let tag = 'item';
-  if (!blocks.length) { blocks = xml.match(/<row>[\s\S]*?<\/row>/g) || []; tag = 'row'; }
-  for (const b of blocks) {
-    const inner = b.replace(new RegExp(`^<${tag}>`), '').replace(new RegExp(`</${tag}>$`), '');
-    const obj = {};
-    const re = /<([A-Za-z0-9_\-]+)>([\s\S]*?)<\/\1>/g;
-    let m;
-    while ((m = re.exec(inner))) obj[m[1]] = m[2].trim();
-    items.push(obj);
+  if (!blocks.length) { blocks = itemsArea.match(/<row\b[^>]*>[\s\S]*?<\/row>/gi) || []; tag = 'row'; }
+  if (blocks.length) return blocks.map((b) => parseXmlBlock(b, tag));
+  // 일반 폴백: items 영역 안에서 가장 자주 반복되는 태그를 레코드로 삼는다.
+  const counts = {};
+  const tagRe = /<([A-Za-z][\w.\-:]*)(\s[^>]*)?>/g;
+  let m;
+  while ((m = tagRe.exec(itemsArea))) {
+    const t = m[1];
+    if (/^(items|body|response|header|resultCode|resultMsg|totalCount|numOfRows|pageNo)$/i.test(t)) continue;
+    counts[t] = (counts[t] || 0) + 1;
   }
-  return items;
+  const best = Object.entries(counts).sort((a, b) => b[1] - a[1])[0];
+  if (!best || best[1] < 1) return [];
+  const recTag = best[0];
+  const recs = itemsArea.match(new RegExp(`<${recTag}\\b[^>]*>[\\s\\S]*?<\\/${recTag}>`, 'gi')) || [];
+  return recs.map((b) => parseXmlBlock(b, recTag));
+}
+function parseXmlBlock(block, tag) {
+  const inner = block.replace(new RegExp(`^<${tag}\\b[^>]*>`, 'i'), '').replace(new RegExp(`</${tag}>$`, 'i'), '');
+  const obj = {};
+  const re = /<([A-Za-z0-9_\-가-힣]+)>([\s\S]*?)<\/\1>/g;
+  let m;
+  while ((m = re.exec(inner))) {
+    const v = m[2].replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1').trim();
+    if (!(m[1] in obj)) obj[m[1]] = v;
+  }
+  return obj;
 }
 function xmlResultCode(xml) {
   const m = xml.match(/<resultCode>([^<]*)<\/resultCode>/);
@@ -391,17 +417,78 @@ async function collectBuilding() {
 }
 
 async function collectPopulation() {
+  // 이 API는 시도 단위 연말 인구만 돌려준다(시·군·구 단위 없음 — 공식 문서 및
+  // 2026-09 실호출 기록 확인). 연도×시도 행을 전부 받아 시도별 추이를 낸다.
+  // 응답 레코드 태그가 API마다 달라 일반 XML 파서(parseXmlItems)가 처리한다.
   const { items, totalCount } = await fetchXml(
     `${API_BASE}/1741000/RegistrationPopulationByRegion/getRegistrationPopulationByRegion`,
-    { pageNo: '1', numOfRows: '100' },
+    { pageNo: '1', numOfRows: '1000' },
     '주민등록인구');
   return {
     file: 'population.json', project: 'detector', projectName: '사라지는 동네 탐지기(인구 원본)',
     source: '행정안전부_통계연보_지역별 주민등록인구 (data.go.kr)',
     api: 'https://apis.data.go.kr/1741000/RegistrationPopulationByRegion/getRegistrationPopulationByRegion',
-    note: '통계연보 기준 시도 단위 연말 인구. 시·군·구 월별 인구는 이 API에 없어 탐지기 지역 점수에는 직접 쓰지 않고 원본만 저장.',
-    totalCount, rows: items.slice(0, 100),
+    note: '통계연보 기준 시도 단위 연말 인구. 시·군·구 월별 인구는 이 API에 없어 탐지기 지역 점수에는 직접 쓰지 않고, 시도별 전년 대비 증감률을 인구 신호(대용)로 쓴다.',
+    totalCount, rows: items.slice(0, 1000),
+    rawFieldSample: items[0] ? Object.keys(items[0]) : [],
   };
+}
+
+// 인구 행에서 지역·연도·인구수 필드를 찾는다 (태그명이 한글/영문 모두 가능).
+function popRowFields(row) {
+  const keys = Object.keys(row);
+  const find = (re) => keys.find((k) => re.test(k));
+  const regionKey = find(/지역|region|ctprvn|area/i) || keys[0];
+  const yearKey = find(/연도|년도|year|stdr|기준/i);
+  const popKey = find(/인구수|인구|tot|pop/i) || keys.find((k) => /계$/.test(k));
+  return {
+    region: regionKey ? String(row[regionKey]).trim() : '',
+    year: yearKey ? parseInt(String(row[yearKey]).replace(/[^0-9]/g, ''), 10) : null,
+    pop: popKey ? num(row[popKey]) : null,
+  };
+}
+function sidoTrend(rows, sidoMatch) {
+  // 시도별 연도별 인구에서 가장 최근 2개 연도의 증감률을 구한다.
+  // sidoMatch: API 지역명에 들어 있는 부분 문자열 목록
+  // (예: 충청남도는 '충청남도', 전북은 '전라북도' 또는 '전북특별자치도').
+  const byYear = {};
+  for (const r of rows) {
+    const f = popRowFields(r);
+    if (!f.region || !f.year || f.pop === null) continue;
+    if (!sidoMatch.some((s) => f.region.includes(s))) continue;
+    byYear[f.year] = f.pop;
+  }
+  const years = Object.keys(byYear).map(Number).sort((a, b) => b - a);
+  if (years.length < 2) return { latestYear: years[0] || null, latestPop: byYear[years[0]] ?? null, prevYear: null, prevPop: null, trendPct: null };
+  const [y1, y0] = years;
+  const trendPct = byYear[y0] ? +(((byYear[y1] - byYear[y0]) / byYear[y0]) * 100).toFixed(2) : null;
+  return { latestYear: y1, latestPop: byYear[y1], prevYear: y0, prevPop: byYear[y0], trendPct };
+}
+// 인구 증감률(%) → 0~100점. 0%면 75점, +0.5%면 90점, -1%면 45점, -2%면 15점.
+function scorePopTrend(pct) {
+  if (pct === null || pct === undefined) return null;
+  const pts = [[-2, 15], [-1.5, 30], [-1, 45], [-0.5, 60], [0, 75], [0.5, 90], [1, 100]];
+  if (pct <= pts[0][0]) return pts[0][1];
+  if (pct >= pts[pts.length - 1][0]) return pts[pts.length - 1][1];
+  for (let i = 0; i < pts.length - 1; i++) {
+    const [x0, y0] = pts[i], [x1, y1] = pts[i + 1];
+    if (pct >= x0 && pct <= x1) return Math.round(y0 + ((pct - x0) / (x1 - x0)) * (y1 - y0));
+  }
+  return null;
+}
+// 로그 스케일 0~100점: n=참고 최대값이면 100점 (상가·거래건수·학교 수 같은
+// 지역 간 격차가 큰 절대수에 쓴다 — 절대수가 곧 활력이라는 대용 신호다).
+function scoreLogScale(n, refMax) {
+  if (n === null || n === undefined) return null;
+  return Math.max(0, Math.min(100, Math.round(100 * Math.log10(1 + n) / Math.log10(1 + refMax))));
+}
+function detectorStage(score) {
+  if (score === null) return null;
+  if (score >= 75) return '양호';
+  if (score >= 55) return '보통';
+  if (score >= 40) return '주의';
+  if (score >= 30) return '위험';
+  return '고위험';
 }
 
 async function collectCommercial() {
@@ -447,9 +534,161 @@ async function collectApt() {
   };
 }
 
+// ---- 탐지기 12개 지역 ----
+// lawdCd: 아파트 실거래가/학교알리미용 5자리 시군구 코드(법정동 기준, 공식 코드표
+// 확인: 용인 41461/41463/41465, 천안 44131/44133, 청주 43111~43114, 그 외 단수).
+// center: 상가 반경 조회용 시청/군청 기준 좌표(위도, 경도 — 공개 시청 위치 기준
+// 근사값, 반경 3km 밀도 대용 신호이므로 v2에서 공식 주소 지오코딩으로 정밀화).
+// sidoMatch: 인구 API 시도명 매칭용 부분 문자열, sidoCode: 학교알리미 시도 코드.
+const DETECTOR_REGIONS = [
+  { name: '화성시', province: '경기도', sidoMatch: ['경기'], sidoCode: '41', lawd: ['41590'], cx: 126.767, cy: 37.199 },
+  { name: '용인시', province: '경기도', sidoMatch: ['경기'], sidoCode: '41', lawd: ['41461', '41463', '41465'], cx: 127.177, cy: 37.241 },
+  { name: '김포시', province: '경기도', sidoMatch: ['경기'], sidoCode: '41', lawd: ['41570'], cx: 126.716, cy: 37.615 },
+  { name: '천안시', province: '충청남도', sidoMatch: ['충청남도'], sidoCode: '44', lawd: ['44131', '44133'], cx: 127.114, cy: 36.815 },
+  { name: '청주시', province: '충청북도', sidoMatch: ['충청북도'], sidoCode: '43', lawd: ['43111', '43112', '43113', '43114'], cx: 127.489, cy: 36.642 },
+  { name: '군산시', province: '전라북도', sidoMatch: ['전라북도', '전북특별자치도'], sidoCode: '45', lawd: ['45130'], cx: 126.737, cy: 35.968 },
+  { name: '영주시', province: '경상북도', sidoMatch: ['경상북도'], sidoCode: '47', lawd: ['47210'], cx: 128.624, cy: 36.806 },
+  { name: '태백시', province: '강원특별자치도', sidoMatch: ['강원'], sidoCode: '42', lawd: ['42180'], cx: 128.986, cy: 37.165 },
+  { name: '고흥군', province: '전라남도', sidoMatch: ['전라남도'], sidoCode: '46', lawd: ['46810'], cx: 127.285, cy: 34.608 },
+  { name: '신안군', province: '전라남도', sidoMatch: ['전라남도'], sidoCode: '46', lawd: ['46860'], cx: 126.385, cy: 34.827 },
+  { name: '울릉군', province: '경상북도', sidoMatch: ['경상북도'], sidoCode: '47', lawd: ['47940'], cx: 130.906, cy: 37.484 },
+  { name: '세종시', province: '세종특별자치시', sidoMatch: ['세종'], sidoCode: '36', lawd: ['36110'], cx: 127.289, cy: 36.480 },
+];
+
+// 학교알리미: https://www.schoolinfo.go.kr/openApi.do?apiKey=..&apiType=0(학교기본정보)
+// &sidoCode=..&sggCode=.. — JSON {resultCode, resultMsg, list:[...]}.
+// 키가 없으면 학교 신호는 pending으로 두고, 있어도 한 지역이 실패하면 그 지역만
+// pending으로 둔다(전체 배치를 죽이지 않는다).
+async function fetchSchoolCount(sidoCode, sggCode) {
+  const base = `${SCHOOL_BASE}/openApi.do`;
+  const callOnce = async (kind) => {
+    await sleep(300);
+    const params = { apiKey: SCHOOL_KEY, apiType: '0', sidoCode, sggCode };
+    if (kind) params.schulKndCode = kind;
+    const url = `${base}?${new URLSearchParams(params).toString()}`;
+    const res = await fetch(url, { headers: { Accept: '*/*' } });
+    const text = await res.text();
+    if (!res.ok) throw new Error(`학교알리미: HTTP ${res.status}`);
+    let list = null;
+    try {
+      const data = JSON.parse(text);
+      if (String(data.resultCode) !== '00' && String(data.resultCode) !== '0') {
+        throw new Error(`학교알리미: resultCode ${data.resultCode}`);
+      }
+      list = Array.isArray(data.list) ? data.list : (Array.isArray(data.items) ? data.items : []);
+    } catch (e) {
+      if (e.message && e.message.startsWith('학교알리미:')) throw e;
+      if (text.trimStart().startsWith('<')) list = parseXmlItems(text);
+      else throw new Error(`학교알리미: 응답 파싱 실패 (${String(text).slice(0, 80)})`);
+    }
+    return list.length;
+  };
+  // 1차: 학교급 미지정(전체) 조회. 실패하면 초·중·고별로 나눠 합산한다.
+  try {
+    const count = await callOnce(null);
+    return { count, byKind: null };
+  } catch (_) {
+    const byKind = {};
+    let total = 0;
+    for (const kind of ['02', '03', '04']) {
+      const c = await callOnce(kind);
+      byKind[kind] = c;
+      total += c;
+    }
+    return { count: total, byKind };
+  }
+}
+
+async function collectDetector() {
+  const { yyyymm } = prevMonth();
+  // 1) 인구: 시도 단위 연말 인구 원본에서 시도별 추이를 구한다.
+  let popRows = [];
+  try {
+    const pop = await collectPopulation();
+    popRows = pop.rows || [];
+  } catch (e) { popRows = []; }
+  const regions = [];
+  for (const r of DETECTOR_REGIONS) {
+    // 2) 집값: 구별 실거래가 조회 후 합산(중위값은 전 구 거래 합산 기준).
+    let apt = { medianManwon: null, dealCount: null, status: 'error', error: null };
+    try {
+      const amounts = [];
+      let deals = 0;
+      for (const cd of r.lawd) {
+        await sleep(300);
+        const { items, totalCount } = await fetchXml(
+          `${API_BASE}/1613000/RTMSDataSvcAptTrade/getRTMSDataSvcAptTrade`,
+          { LAWD_CD: cd, DEAL_YMD: yyyymm, numOfRows: '100', pageNo: '1' },
+          `아파트 실거래가 ${r.name}(${cd})`);
+        for (const it of items) {
+          const v = num(it.dealAmount ?? it['거래금액']);
+          if (v !== null) amounts.push(v);
+        }
+        deals += totalCount ?? items.length;
+      }
+      apt = { medianManwon: median(amounts), dealCount: deals, status: 'live', error: null, lawdCodes: r.lawd };
+    } catch (e) { apt = { medianManwon: null, dealCount: null, status: 'error', error: String(e.message).replace(KEY, '[KEY]') }; }
+    // 3) 상가: 시청 기준 반경 3km 내 상가 수(totalCount가 전체 수).
+    let com = { count: null, status: 'error', error: null };
+    try {
+      await sleep(300);
+      const res = await fetchJson(
+        `${API_BASE}/B553077/api/open/sdsc2/storeListInRadius`,
+        { type: 'json', cx: String(r.cx), cy: String(r.cy), radius: '3000', numOfRows: '1', pageNo: '1' },
+        `상가 ${r.name}`);
+      com = { count: res.totalCount ?? res.items.length, status: 'live', error: null };
+    } catch (e) { com = { count: null, status: 'error', error: String(e.message).replace(KEY, '[KEY]') }; }
+    // 4) 학교: 키가 있을 때만 시도+시군구별 학교 수.
+    let sch = { count: null, status: 'pending', error: null };
+    if (SCHOOL_KEY) {
+      try {
+        let total = 0; let ok = false;
+        for (const cd of r.lawd) {
+          const one = await fetchSchoolCount(r.sidoCode, cd);
+          if (one.count !== null) { total += one.count; ok = true; }
+        }
+        sch = ok ? { count: total, status: 'live', error: null } : { count: null, status: 'error', error: '학교 수 조회 결과 없음' };
+      } catch (e) { sch = { count: null, status: 'error', error: String(e.message).replace(SCHOOL_KEY, '[KEY]') }; }
+    }
+    // 인구 신호: 시도 추이 (시·군·구 단위 인구 API는 존재하지 않음 — 대용 신호로 명시).
+    const trend = sidoTrend(popRows, r.sidoMatch);
+    const popScore = scorePopTrend(trend.trendPct);
+    const schoolScore = sch.count !== null ? scoreLogScale(sch.count, 150) : null;
+    const comScore = com.count !== null ? scoreLogScale(com.count, 10000) : null;
+    const aptScore = apt.dealCount !== null ? scoreLogScale(apt.dealCount, 200) : null;
+    // 가중합(인구 35 + 학교 25 + 상가 20 + 집값 20) — 없는 신호는 가중치를 제외하고 재정규화.
+    const parts = [
+      { w: 35, s: popScore }, { w: 25, s: schoolScore }, { w: 20, s: comScore }, { w: 20, s: aptScore },
+    ].filter((p) => p.s !== null);
+    const wSum = parts.reduce((a, p) => a + p.w, 0);
+    const score = parts.length ? Math.round(parts.reduce((a, p) => a + p.w * p.s, 0) / wSum) : null;
+    regions.push({
+      name: r.name, province: r.province, lawdCodes: r.lawd, score, stage: detectorStage(score),
+      signals: {
+        population: { score: popScore, value: trend.latestPop, trendPct: trend.trendPct, latestYear: trend.latestYear, prevYear: trend.prevYear, source: '행정안전부 통계연보 지역별 주민등록인구(시도 단위 연말 인구)', level: trend.trendPct !== null ? 'real-sido' : 'missing' },
+        school: { score: schoolScore, count: sch.count, status: sch.status, error: sch.error, source: '학교알리미 공시정보(학교기본정보)', level: sch.status === 'live' ? 'real' : sch.status },
+        commercial: { score: comScore, count: com.count, radiusM: 3000, center: { cx: r.cx, cy: r.cy }, status: com.status, error: com.error, source: '소상공인시장진흥공단 상가(상권)정보(반경 조회)', level: com.status === 'live' ? 'real' : 'error' },
+        apt: { score: aptScore, medianManwon: apt.medianManwon, dealCount: apt.dealCount, period: yyyymm, status: apt.status, error: apt.error, source: '국토교통부 아파트 매매 실거래가', level: apt.status === 'live' ? 'real' : 'error' },
+      },
+      weightsUsed: parts.map((p) => p.w),
+    });
+  }
+  const scored = regions.filter((r) => typeof r.score === 'number');
+  return {
+    file: 'detector.json', project: 'detector', projectName: '사라지는 동네 탐지기',
+    source: 'data.go.kr 주민등록인구·상가·아파트 실거래가 + 학교알리미 공시정보',
+    period: { aptMonth: yyyymm },
+    note: '인구 신호는 시도 단위 연말 인구의 전년 대비 증감률(대용)이다. 시·군·구 월별 인구를 주는 승인 API는 없다. 상가 신호는 시청 기준 반경 3km 내 상가 수, 집값 신호는 전월 실거래 건수(로그 스케일), 학교 신호는 학교 수(로그 스케일)다. 학교 신호는 SCHOOL_INFO_KEY 시크릿이 등록돼야 실제 데이터가 된다.',
+    schoolKeyPresent: Boolean(SCHOOL_KEY),
+    averageScore: scored.length ? Math.round(scored.reduce((a, r) => a + r.score, 0) / scored.length) : null,
+    regions,
+  };
+}
+
 const COLLECTORS = [
   collectWater, collectAlgae, collectTide, collectSoil, collectPrice,
   collectFire, collectBuilding, collectPopulation, collectCommercial, collectApt,
+  collectDetector,
 ];
 
 async function main() {
@@ -487,4 +726,4 @@ async function main() {
 
 if (require.main === module) main();
 
-module.exports = { scoreWater, scoreSoil, scoreTide, median, parseXmlItems, num, findLatestWaterMonth };
+module.exports = { scoreWater, scoreSoil, scoreTide, median, parseXmlItems, num, findLatestWaterMonth, scorePopTrend, scoreLogScale, detectorStage, sidoTrend, popRowFields, DETECTOR_REGIONS };

@@ -107,6 +107,18 @@
 - 아직 라이브 미반영: 수정 스크립트를 GitHub main에 푸시해야 한다. 워크플로는 스크립트 변경에 자동 실행되지 않는다(스케줄 월 1회, workflow_dispatch, 또는 워크플로 파일 push 시만 실행). 다음 실행은 GitHub Actions에서 수동 실행(workflow_dispatch)해야 하며, 그 실행이 성공하고 `data/live/*.json`이 고쳐진 뒤에야 수정이 라이브로 확인된다. 그전까지는 "수정 완료"가 아니라 "수정본 푸시 완료, 다음 실행 대기" 상태다.
 - 여전히 샘플 수준인 것: live 파일 중 지역 점수가 있는 것은 수돗물(6개 지역)·토양(샘플 필지 1곳)뿐이고, 나머지는 문서 샘플 지점/필지 1곳 원본이다. 지역 확장은 v2.
 
+## Detector — real API connection (2026-12-11 12:00 KST, code pushed, live run pending)
+
+- **New collector:** `scripts/fetch-live-data.js` `collectDetector()` → `data/live/detector.json` — 12개 지역(화성·용인·김포·천안·청주·군산·영주·태백·고흥·신안·울릉·세종)마다 인구·학교·상가·집값 4개 신호로 점수를 계산한다. 가중합 인구 35% + 학교 25% + 상가 20% + 집값 20%, 없는 신호는 가중치를 제외하고 재정규화한다. 단계: 75+ 양호, 55+ 보통, 40+ 주의, 30+ 위험, 그 외 고위험.
+- **Per-signal sources (all real, labelled in the file):**
+  - 인구 — 행정안전부 통계연보 지역별 주민등록인구. **이 API는 시도 단위 연말 인구만 준다(공식 문서 + 2026-09 실호출 기록 확인). 시·군·구 월별 인구는 승인된 API에 없다.** 그래서 인구 신호는 시도별 전년 대비 증감률(대용, `real-sido`로 표기)이다. 예: 경기도 +2.21% → 100점, 전북 −2.2% → 15점. XML 파서도 일반화했다(태그명·속성 달라도 반복 레코드 파싱) — 이전 live `population.json`의 rows가 비어 있던 원인이다.
+  - 집값 — 아파트 실거래가, 구별 LAWD_CD 조회 후 합산(중위값 + 전월 거래건수). LAWD 코드 공식 코드표 확인: 용인 41461/41463/41465, 천안 44131/44133, 청주 43111~43114, 화성 41590, 김포 41570, 의정부 41150(미사용), 군산 45130, 영주 47210, 태백 42180, 고흥 46810, 신안 46860, 울릉 47940, 세종 36110. 집값 점수는 거래건수 로그 스케일(200건=100점)이다.
+  - 상가 — 상가(상권)정보 `storeListInRadius`, 시청 기준 반경 3km 내 상가 수(totalCount). 좌표는 공개 시청 위치 기준 근사값(스크립트에 기록)이며 밀도 대용 신호다. v2에서 공식 주소 지오코딩으로 정밀화 예정. 상가 점수는 로그 스케일(10,000곳=100점).
+  - 학교 — 학교알리미 공시정보 `openApi.do?apiType=0(학교기본정보)&sidoCode&sggCode`(시도 41 경기/44 충남/43 충북/45 전북/47 경북/42 강원/46 전남/36 세종, sggCode=LAWD 코드). **아직 미연결:** `SCHOOL_INFO_KEY` 시크릿이 GitHub에 없고, 워크플로 파일에도 해당 env가 없다. 키가 없으면 학교 신호는 `pending`으로 두고 나머지 3개 신호만으로 점수를 낸다(가중치 재정규화). 브라우저로 처리해야 할 일(부모 에이전트): ① schoolinfo.go.kr 내 정보에서 인증키 확인 → GitHub Dmin3/datatamjungdan Secrets에 `SCHOOL_INFO_KEY`로 저장(키 값은 어디에도 적지 말 것) ② `.github/workflows/fetch-live-data.yml`에 `SCHOOL_INFO_KEY: ${{ secrets.SCHOOL_INFO_KEY }}` env 한 줄 추가(워크플로 파일은 API로 만들 수 없어 브라우저로만 수정 가능) ③ Actions → Run workflow로 수동 실행.
+- **Site wiring:** `app.js`에 `applyDetectorLive()` 추가 — `detector.json`이 있으면 지역 표를 실제 점수로 교체하고, 히어로 전국 평균을 실제 평균으로 바꾸고, 검색 안내 문구를 실제 데이터 문구로 바꾼다. 없으면 기존 예시 12개 지역 그대로. `detector.html`의 신호별 live-box 3개를 `detector.json` 종합 박스 1개로 교체하고, 점수 기준·출처 문구를 실제/예시 구분 문구로 바꿨다. `score.html` 탐지기 카드도 `detector.json` 평균 점수를 받는다.
+- **Verification (mock, 2026-12-11):** 로컬 목 data.go.kr + schoolinfo 서버로 전수 실행 → exit 0, 11개 파일 전부 live, `detector.json` 12개 지역 전부 점수·단계 산출(모의 평균 66점). 단위 테스트: 인구 증감률 점수(+2.2%→100, 0%→75, −1%→45), 로그 스케일, 단계, 시도 추이, 일반 XML 파서 전부 통과. 목 데이터는 전부 삭제했고 키 값은 어떤 파일에도 없다.
+- **Not yet live:** 수정 스크립트를 main에 푸시한 뒤 GitHub Actions → "Fetch live public data" → Run workflow 수동 실행이 필요하다(워크플로는 스크립트 변경에 자동 실행되지 않는다). 실행 성공 후 `data/live/detector.json`이 실제 값으로 바뀌고 나서야 라이브 확인이 된다. 학교 신호는 위 브라우저 작업이 끝난 뒤의 실행부터 실제 데이터가 된다.
+
 ## What remains
 1. **Live-data fix not yet live (2026-12-11 11:25):** 수정된 `scripts/fetch-live-data.js`를 main에 푸시한 뒤, GitHub Actions → "Fetch live public data" → Run workflow (workflow_dispatch)로 수동 실행해야 한다. 워크플로는 스크립트 변경에 자동 실행되지 않는다. 실행 성공 후 `data/live/*.json`이 고쳐졌는지 확인해야 수정이 라이브로 확인된다. (워크플로 파일 자체는 2026-12-11 브라우저로 생성돼 첫 실행 #1 성공함.)
 2. Custom domain — not bought; currently on datatamjungdan.vercel.app.
