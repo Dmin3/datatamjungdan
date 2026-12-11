@@ -1,0 +1,38 @@
+# 데이터탐정단 — 실제 공공데이터 월간 배치
+# 매월 1일 KST 정오(03:00 UTC)에 data.go.kr API를 호출해 data/live/*.json을 만들고
+# main에 커밋하면 Vercel이 자동 배포한다. 수동 실행도 가능하다.
+# 필요한 시크릿: DATA_GO_KR_KEY (data.go.kr Decoding 인증키 — 계정당 1개, 승인된 모든 API 공통)
+# 키가 없으면 스크립트가 종료 코드 2로 실패하고 아무것도 커밋하지 않는다.
+name: Fetch live public data
+
+on:
+  schedule:
+    - cron: '0 3 1 * *'
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/fetch-live-data.yml'
+
+permissions:
+  contents: write
+
+jobs:
+  fetch:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Fetch live data from data.go.kr
+        env:
+          DATA_GO_KR_KEY: ${{ secrets.DATA_GO_KR_KEY }}
+        run: node scripts/fetch-live-data.js
+      - name: Commit live data if changed
+        if: always()
+        run: |
+          git config user.name "datatamjungdan-bot"
+          git config user.email "bot@datatamjungdan.vercel.app"
+          git add data/live
+          git diff --cached --quiet || git commit -m "chore: monthly live data update $(date -u +%Y-%m-%d)"
+          git push
