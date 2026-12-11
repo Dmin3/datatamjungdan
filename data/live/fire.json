@@ -1,0 +1,16 @@
+{
+  "updatedAt": "2026-12-11T02:24:25.513Z",
+  "status": "live",
+  "file": "fire.json",
+  "project": "tidal",
+  "projectName": "갯벌·건물안전점수(구급통계 보조)",
+  "source": "소방청_구급통계서비스 (data.go.kr)",
+  "api": "https://apis.data.go.kr/1661000/EmergencyStatisticsService/getTrafficAccidentEmgActStats",
+  "note": "샘플: 인천소방본부, 교통사고 구급통계 오퍼레이션. 시도본부별 전체 집계는 v2에서 확장.",
+  "period": "202611",
+  "headquarters": "인천소방본부",
+  "totalCount": 0,
+  "dispatches": 0,
+  "transfers": 0,
+  "itemCount": 0
+}

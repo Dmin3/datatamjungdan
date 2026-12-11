@@ -1,0 +1,19 @@
+{
+  "updatedAt": "2026-12-11T02:24:25.513Z",
+  "status": "live",
+  "file": "commercial.json",
+  "project": "detector",
+  "projectName": "사라지는 동네 탐지기(상가 원본)",
+  "source": "소상공인시장진흥공단_상가(상권)정보_API (data.go.kr)",
+  "api": "https://apis.data.go.kr/B553077/api/open/sdsc2/storeListInRadius",
+  "note": "샘플: 강남역 반경 500m 상가. 지역별 상가 수는 행정동 단위 조회(storeListInDong)로 v2에서 확장.",
+  "sampleLocation": {
+    "name": "강남역",
+    "cx": 127.027621,
+    "cy": 37.497942,
+    "radiusM": 500
+  },
+  "totalCount": 6645,
+  "storeCount": 0,
+  "byIndustry": {}
+}

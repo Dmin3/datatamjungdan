@@ -1,0 +1,6 @@
+{
+  "updatedAt": "2026-12-11T02:24:25.513Z",
+  "status": "error",
+  "error": "아파트 매매 실거래가: JSON 파싱 실패 (<?xml version=\"1.0\" encoding=\"utf-8\" standalone=\"yes\"?><response><header><resultCode>000</resultCode><resultMsg>OK</resu)",
+  "project": "apt"
+}

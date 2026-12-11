@@ -1,0 +1,12 @@
+{
+  "updatedAt": "2026-12-11T02:24:25.513Z",
+  "status": "live",
+  "file": "population.json",
+  "project": "detector",
+  "projectName": "사라지는 동네 탐지기(인구 원본)",
+  "source": "행정안전부_통계연보_지역별 주민등록인구 (data.go.kr)",
+  "api": "https://apis.data.go.kr/1741000/RegistrationPopulationByRegion/getRegistrationPopulationByRegion",
+  "note": "통계연보 기준 시도 단위 연말 인구. 시·군·구 월별 인구는 이 API에 없어 탐지기 지역 점수에는 직접 쓰지 않고 원본만 저장.",
+  "totalCount": null,
+  "rows": []
+}

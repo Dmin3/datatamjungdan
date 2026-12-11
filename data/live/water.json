@@ -1,0 +1,46 @@
+{
+  "updatedAt": "2026-12-11T02:24:25.513Z",
+  "status": "live",
+  "file": "water.json",
+  "project": "water",
+  "projectName": "우리동네수돗물점수",
+  "source": "한국수자원공사_상수도법정수질정보 조회 서비스 (data.go.kr)",
+  "api": "https://apis.data.go.kr/B500001/qltWtrSvc/MonPurification",
+  "period": {
+    "year": 2026,
+    "month": 11
+  },
+  "averageScore": null,
+  "regions": [
+    {
+      "name": "화성시",
+      "province": "경기도",
+      "status": "no-data"
+    },
+    {
+      "name": "용인시",
+      "province": "경기도",
+      "status": "no-data"
+    },
+    {
+      "name": "의정부시",
+      "province": "경기도",
+      "status": "no-data"
+    },
+    {
+      "name": "천안시",
+      "province": "충청남도",
+      "status": "no-data"
+    },
+    {
+      "name": "영주시",
+      "province": "경상북도",
+      "status": "no-data"
+    },
+    {
+      "name": "태백시",
+      "province": "강원특별자치도",
+      "status": "no-data"
+    }
+  ]
+}

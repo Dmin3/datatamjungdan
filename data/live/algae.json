@@ -1,0 +1,49 @@
+{
+  "updatedAt": "2026-12-11T02:24:25.513Z",
+  "status": "live",
+  "file": "algae.json",
+  "project": "water",
+  "projectName": "우리동네수돗물점수(조류경보 보조)",
+  "source": "기후에너지환경부 국립환경과학원_조류경보제 조회서비스 (data.go.kr)",
+  "api": "https://apis.data.go.kr/1480523/nieragainstalgae/algaePreMeasure",
+  "note": "샘플 지점(문서 샘플 코드 3012A07) 원본만 저장. 지역 점수에는 미반영 — 지점 코드 목록 확보 후 v2에서 지역 매핑.",
+  "sampleStation": "3012A07",
+  "items": [
+    {
+      "swmnCode": "3012A07",
+      "riverLkmhSe": "하천",
+      "swmnNm": "세종보",
+      "swmnDetailNm": "연기",
+      "detailAdres": "보 상류 1.1km",
+      "chckDe": "2026.11.30",
+      "iemWtrtp": "9.1",
+      "iemPh": "7.6",
+      "iemDoc": "11.8",
+      "iemTur": "0.1",
+      "iemChla": "9.2",
+      "iemBgalageCellCo": "570",
+      "iemBgalageMicrosts": "0",
+      "iemBgalageAnba": "0",
+      "iemBgalageOsrtria": "570",
+      "iemBgalageApzo": "0"
+    },
+    {
+      "swmnCode": "3012A07",
+      "riverLkmhSe": "하천",
+      "swmnNm": "세종보",
+      "swmnDetailNm": "연기",
+      "detailAdres": "보 상류 1.1km",
+      "chckDe": "2026.12.07",
+      "iemWtrtp": "11.6",
+      "iemPh": "7.2",
+      "iemDoc": "10.3",
+      "iemTur": "57.4",
+      "iemChla": "11.7",
+      "iemBgalageCellCo": "84",
+      "iemBgalageMicrosts": "0",
+      "iemBgalageAnba": "0",
+      "iemBgalageOsrtria": "84",
+      "iemBgalageApzo": "0"
+    }
+  ]
+}

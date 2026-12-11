@@ -1,0 +1,67 @@
+{
+  "updatedAt": "2026-12-11T02:24:25.513Z",
+  "status": "live",
+  "file": "tidal.json",
+  "project": "tidal",
+  "projectName": "갯벌안전점수",
+  "source": "해양수산부 국립해양조사원_조석예보(고·저조) + 조위관측소 최신 관측데이터 (data.go.kr)",
+  "api": "https://apis.data.go.kr/1192136/tideFcstHghLw/GetTideFcstHghLwApiService",
+  "note": "샘플 예보지점 DT_0018(문서 샘플 코드) 기준. 지점 코드 목록 확보 후 v2에서 갯벌별 지점으로 확장.",
+  "date": "20261211",
+  "station": "DT_0018",
+  "tideRangeCm": null,
+  "score": null,
+  "notes": [
+    "조차 계산 불가"
+  ],
+  "highLow": [
+    {
+      "obsvtrNm": "군산",
+      "lot": 126.56305,
+      "lat": 35.97555,
+      "predcDt": "2026-12-11 04:07",
+      "predcTdlvVl": 551,
+      "extrSe": "1"
+    },
+    {
+      "obsvtrNm": "군산",
+      "lot": 126.56305,
+      "lat": 35.97555,
+      "predcDt": "2026-12-11 10:26",
+      "predcTdlvVl": 74,
+      "extrSe": "2"
+    },
+    {
+      "obsvtrNm": "군산",
+      "lot": 126.56305,
+      "lat": 35.97555,
+      "predcDt": "2026-12-11 16:39",
+      "predcTdlvVl": 637,
+      "extrSe": "3"
+    },
+    {
+      "obsvtrNm": "군산",
+      "lot": 126.56305,
+      "lat": 35.97555,
+      "predcDt": "2026-12-11 23:14",
+      "predcTdlvVl": 149,
+      "extrSe": "4"
+    }
+  ],
+  "latestObservation": {
+    "obsvtrNm": "군산",
+    "lot": 126.56305,
+    "lat": 35.97555,
+    "obsrvnDt": "2026-12-11 11:00",
+    "wndrct": 74,
+    "wspd": 3.6,
+    "maxMmntWspd": 3.6,
+    "artmp": 7.7,
+    "atmpr": 1026.6,
+    "wtem": 11.2,
+    "bscTdlvHgt": 85,
+    "slntQty": 21.3,
+    "crdir": null,
+    "crsp": null
+  }
+}

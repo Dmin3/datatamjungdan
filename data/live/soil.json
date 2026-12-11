@@ -1,0 +1,6 @@
+{
+  "updatedAt": "2026-12-11T02:24:25.513Z",
+  "status": "error",
+  "error": "팜맵 토양검정: JSON 파싱 실패 (<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n<response>\n    <header>\n        <resultCode>3</resultCode>\n     )",
+  "project": "soil"
+}
