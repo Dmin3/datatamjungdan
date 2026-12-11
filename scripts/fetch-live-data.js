@@ -31,6 +31,8 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 // 붙어 있다. 그래서 속성 허용 + 가장 많이 반복되는 태그를 레코드로 삼는
 // 일반 폴백까지 둔다.
 function parseXmlItems(xml) {
+  // 게이트웨이 오류 봉투는 데이터가 아니므로 레코드를 만들지 않는다.
+  if (xmlGatewayError(xml)) return [];
   const strip = xml.replace(/<\?xml[^?]*\?>/g, '');
   const body = (strip.match(/<body[^>]*>([\s\S]*)<\/body>/i) || [null, strip])[1];
   const itemsArea = (body.match(/<items[^>]*>([\s\S]*)<\/items>/i) || [null, body])[1];
@@ -39,12 +41,13 @@ function parseXmlItems(xml) {
   if (!blocks.length) { blocks = itemsArea.match(/<row\b[^>]*>[\s\S]*?<\/row>/gi) || []; tag = 'row'; }
   if (blocks.length) return blocks.map((b) => parseXmlBlock(b, tag));
   // 일반 폴백: items 영역 안에서 가장 자주 반복되는 태그를 레코드로 삼는다.
+  // (게이트웨이 오류 봉투 <cmmMsgHeader> 등은 레코드가 아니므로 제외한다.)
   const counts = {};
   const tagRe = /<([A-Za-z][\w.\-:]*)(\s[^>]*)?>/g;
   let m;
   while ((m = tagRe.exec(itemsArea))) {
     const t = m[1];
-    if (/^(items|body|response|header|resultCode|resultMsg|totalCount|numOfRows|pageNo)$/i.test(t)) continue;
+    if (/^(items|body|response|header|head|RESULT|resultCode|resultMsg|totalCount|numOfRows|pageNo|cmmMsgHeader|errMsg|returnAuthMsg|returnReasonCode|OpenAPI_ServiceResponse)$/i.test(t)) continue;
     counts[t] = (counts[t] || 0) + 1;
   }
   const best = Object.entries(counts).sort((a, b) => b[1] - a[1])[0];
@@ -72,6 +75,31 @@ function xmlTotalCount(xml) {
   const m = xml.match(/<totalCount>([^<]*)<\/totalCount>/);
   return m ? parseInt(m[1], 10) : null;
 }
+// data.go.kr 게이트웨이 오류 봉투:
+// <OpenAPI_ServiceResponse><cmmMsgHeader><errMsg>HTTP_ERROR</errMsg>
+// <returnAuthMsg>...</returnAuthMsg><returnReasonCode>04</returnReasonCode>
+// </cmmMsgHeader></OpenAPI_ServiceResponse>
+// 정상 응답과 구조가 달라, 검사하지 않으면 파서가 봉투를 데이터 행으로
+// 오인한다(실제 운영에서 인구 API가 이렇게 '성공'으로 기록된 것이 버그였다).
+// 04 HTTP_ERROR = "허용되지 않은 HTTP 요청이거나 기관 API 응답 처리 실패".
+function xmlGatewayError(xml) {
+  const header = xml.match(/<cmmMsgHeader>([\s\S]*?)<\/cmmMsgHeader>/);
+  if (!header) return null;
+  const pick = (tag) => {
+    const m = header[1].match(new RegExp(`<${tag}>([^<]*)</${tag}>`));
+    return m ? m[1].trim() : '';
+  };
+  const code = pick('returnReasonCode');
+  const err = pick('errMsg');
+  const msg = pick('returnAuthMsg');
+  return `${err || 'GATEWAY_ERROR'} (returnReasonCode ${code || '?'})${msg ? `: ${msg}` : ''}`;
+}
+// 학교알리미 성공 코드: "success" 문자열(또는 "00"/"0"/"000").
+function isSchoolSuccessCode(code) {
+  const s = String(code ?? '').trim().toLowerCase();
+  if (!s) return false;
+  return s === 'success' || normCode(s) === '0';
+}
 
 // ---- HTTP ----
 async function fetchText(url, params, label) {
@@ -88,6 +116,8 @@ async function fetchJson(url, params, label) {
   try { data = JSON.parse(text); } catch (e) {
     // 일부 API(XML 전용)는 type=json을 줘도 XML을 돌려준다 — XML로 폴백 파싱한다.
     if (text.trimStart().startsWith('<')) {
+      const gw = xmlGatewayError(text);
+      if (gw) throw new Error(`${label}: ${gw}`);
       const code = xmlResultCode(text);
       if (code && normCode(code) !== '0') {
         throw new Error(`${label}: resultCode ${code}`);
@@ -109,6 +139,8 @@ async function fetchJson(url, params, label) {
 }
 async function fetchXml(url, params, label) {
   const text = await fetchText(url, params, label);
+  const gw = xmlGatewayError(text);
+  if (gw) throw new Error(`${label}: ${gw}`);
   const code = xmlResultCode(text);
   if (code && normCode(code) !== '0') {
     throw new Error(`${label}: resultCode ${code}`);
@@ -419,28 +451,62 @@ async function collectBuilding() {
 async function collectPopulation() {
   // 이 API는 시도 단위 연말 인구만 돌려준다(시·군·구 단위 없음 — 공식 문서 및
   // 2026-09 실호출 기록 확인). 연도×시도 행을 전부 받아 시도별 추이를 낸다.
-  // 응답 레코드 태그가 API마다 달라 일반 XML 파서(parseXmlItems)가 처리한다.
-  const { items, totalCount } = await fetchXml(
-    `${API_BASE}/1741000/RegistrationPopulationByRegion/getRegistrationPopulationByRegion`,
-    { pageNo: '1', numOfRows: '1000' },
-    '주민등록인구');
+  // 실제 응답은 표준 <body>/<items>가 아니라
+  // <response><head><RESULT><resultCode>..</resultCode></RESULT>
+  // <totalCount>..</totalCount></head><row><seq/><regi>경기도</regi>
+  // <wrttimeid>2024</wrttimeid><population_tot>..</population_tot>
+  // <population_man/>..<population_female/>..<houshol/>..</row>..</response>
+  // 형태다. numOfRows를 크게 잡으면 기관 API가 HTTP_ERROR 04를 내는 경우가
+  // 있어 100건씩 페이지네이션하고, 실패한 페이지는 한 번 재시도한다.
+  // 게이트웨이 오류 봉투(cmmMsgHeader)는 fetchXml이 에러로 던지므로,
+  // 여기서 잡히면 population.json은 status:"error"로 기록된다
+  // (봉투를 데이터 행으로 오인해 조용히 빈 추이를 내던 버그 수정).
+  const rows = [];
+  let totalCount = null;
+  let page = 1;
+  while (true) {
+    const params = { pageNo: String(page), numOfRows: '100' };
+    let res;
+    try {
+      res = await fetchXml(
+        `${API_BASE}/1741000/RegistrationPopulationByRegion/getRegistrationPopulationByRegion`,
+        params, '주민등록인구');
+    } catch (e) {
+      // HTTP_ERROR 04 등은 기관 측 일시 실패일 수 있어 한 번만 재시도한다.
+      await sleep(1000);
+      res = await fetchXml(
+        `${API_BASE}/1741000/RegistrationPopulationByRegion/getRegistrationPopulationByRegion`,
+        params, '주민등록인구');
+    }
+    if (totalCount === null) totalCount = res.totalCount;
+    rows.push(...res.items);
+    if (!res.items.length) break;
+    if (totalCount !== null && rows.length >= totalCount) break;
+    if (page >= 50) break; // 안전장치
+    page++;
+    await sleep(300);
+  }
   return {
     file: 'population.json', project: 'detector', projectName: '사라지는 동네 탐지기(인구 원본)',
     source: '행정안전부_통계연보_지역별 주민등록인구 (data.go.kr)',
     api: 'https://apis.data.go.kr/1741000/RegistrationPopulationByRegion/getRegistrationPopulationByRegion',
     note: '통계연보 기준 시도 단위 연말 인구. 시·군·구 월별 인구는 이 API에 없어 탐지기 지역 점수에는 직접 쓰지 않고, 시도별 전년 대비 증감률을 인구 신호(대용)로 쓴다.',
-    totalCount, rows: items.slice(0, 1000),
-    rawFieldSample: items[0] ? Object.keys(items[0]) : [],
+    totalCount, rows: rows.slice(0, 1000),
+    rawFieldSample: rows[0] ? Object.keys(rows[0]) : [],
   };
 }
 
-// 인구 행에서 지역·연도·인구수 필드를 찾는다 (태그명이 한글/영문 모두 가능).
+// 인구 행에서 지역·연도·인구수 필드를 찾는다.
+// 실제 필드명(공식 스웨거 정의): regi(지역), wrttimeid(기준년도),
+// population_tot(인구수_계), population_man, population_female, houshol(세대수).
+// 이전 코드는 한글/영문 필드명만 찾아 regi·wrttimeid를 못 읽어 연도가 null이
+// 되고 모든 시도 추이가 비어 있었다.
 function popRowFields(row) {
   const keys = Object.keys(row);
   const find = (re) => keys.find((k) => re.test(k));
-  const regionKey = find(/지역|region|ctprvn|area/i) || keys[0];
-  const yearKey = find(/연도|년도|year|stdr|기준/i);
-  const popKey = find(/인구수|인구|tot|pop/i) || keys.find((k) => /계$/.test(k));
+  const regionKey = find(/^regi$/i) || find(/지역|region|ctprvn|area/i) || keys[0];
+  const yearKey = find(/^wrttimeid$/i) || find(/연도|년도|year|stdr|기준/i);
+  const popKey = find(/^population_tot$/i) || find(/인구수|인구|population_tot|tot|pop/i) || keys.find((k) => /계$/.test(k));
   return {
     region: regionKey ? String(row[regionKey]).trim() : '',
     year: yearKey ? parseInt(String(row[yearKey]).replace(/[^0-9]/g, ''), 10) : null,
@@ -557,8 +623,12 @@ const DETECTOR_REGIONS = [
 
 // 학교알리미: https://www.schoolinfo.go.kr/openApi.do?apiKey=..&apiType=0(학교기본정보)
 // &sidoCode=..&sggCode=.. — JSON {resultCode, resultMsg, list:[...]}.
-// 키가 없으면 학교 신호는 pending으로 두고, 있어도 한 지역이 실패하면 그 지역만
-// pending으로 둔다(전체 배치를 죽이지 않는다).
+// ⚠️ resultCode는 data.go.kr식 "00"이 아니라 문자열 "success"/"fail"이다.
+// 이전 코드는 "00"/"0"만 성공으로 인정해 성공 응답까지 에러로 던졌다
+// ("학교알리미: resultCode success"가 전 지역 에러의 정체).
+// "fail"인 지역(운영에서 군산·태백)은 학교급 미지정 조회가 실패한 것일 수
+// 있어 초·중·고·특수·그외별로 나눠 합산하고, 그래도 안 되면 resultMsg를
+// 포함한 에러를 남긴다. 한 학교급만 실패해도 전체를 죽이지 않는다.
 async function fetchSchoolCount(sidoCode, sggCode) {
   const base = `${SCHOOL_BASE}/openApi.do`;
   const callOnce = async (kind) => {
@@ -569,44 +639,68 @@ async function fetchSchoolCount(sidoCode, sggCode) {
     const res = await fetch(url, { headers: { Accept: '*/*' } });
     const text = await res.text();
     if (!res.ok) throw new Error(`학교알리미: HTTP ${res.status}`);
-    let list = null;
-    try {
+    const trimmed = text.trimStart();
+    if (trimmed.startsWith('{')) {
       const data = JSON.parse(text);
-      if (String(data.resultCode) !== '00' && String(data.resultCode) !== '0') {
-        throw new Error(`학교알리미: resultCode ${data.resultCode}`);
+      const code = data.resultCode ?? data.RESULT?.resultCode;
+      const msg = data.resultMsg ?? data.RESULT?.resultMsg ?? '';
+      if (!isSchoolSuccessCode(code)) {
+        throw new Error(`학교알리미: resultCode ${code}${msg ? ` (${msg})` : ''}`);
       }
-      list = Array.isArray(data.list) ? data.list : (Array.isArray(data.items) ? data.items : []);
-    } catch (e) {
-      if (e.message && e.message.startsWith('학교알리미:')) throw e;
-      if (text.trimStart().startsWith('<')) list = parseXmlItems(text);
-      else throw new Error(`학교알리미: 응답 파싱 실패 (${String(text).slice(0, 80)})`);
+      const rawList = data.list ?? data.items ?? [];
+      const list = Array.isArray(rawList) ? rawList : [rawList];
+      return list.length;
     }
-    return list.length;
+    if (trimmed.startsWith('<')) {
+      const gw = xmlGatewayError(text);
+      if (gw) throw new Error(`학교알리미: ${gw}`);
+      const code = xmlResultCode(text);
+      if (code && !isSchoolSuccessCode(code)) {
+        const msg = (text.match(/<resultMsg>([^<]*)<\/resultMsg>/) || [])[1] || '';
+        throw new Error(`학교알리미: resultCode ${code}${msg ? ` (${msg})` : ''}`);
+      }
+      return parseXmlItems(text).length;
+    }
+    throw new Error(`학교알리미: 응답 파싱 실패 (${String(text).slice(0, 80)})`);
   };
-  // 1차: 학교급 미지정(전체) 조회. 실패하면 초·중·고별로 나눠 합산한다.
-  try {
-    const count = await callOnce(null);
-    return { count, byKind: null };
-  } catch (_) {
-    const byKind = {};
-    let total = 0;
-    for (const kind of ['02', '03', '04']) {
+  // 1차: 학교급 미지정(전체) 조회. 실패하면 한 번 재시도한 뒤
+  // 초·중·고·특수·그외별로 나눠 합산한다.
+  let lastError = null;
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      const count = await callOnce(null);
+      if (count > 0) return { count, byKind: null };
+      lastError = new Error('학교알리미: 전체 조회 결과가 비어 있음');
+      break; // 빈 결과는 재시도보다 학교급별 조회가 낫다
+    } catch (e) { lastError = e; await sleep(500); }
+  }
+  const byKind = {};
+  let total = 0;
+  let okKinds = 0;
+  for (const kind of ['02', '03', '04', '05', '06']) {
+    try {
       const c = await callOnce(kind);
       byKind[kind] = c;
       total += c;
-    }
-    return { count: total, byKind };
+      okKinds++;
+    } catch (e) { lastError = e; }
   }
+  if (okKinds > 0 && total > 0) return { count: total, byKind };
+  throw lastError || new Error('학교알리미: 학교 수 조회 실패');
 }
 
 async function collectDetector() {
   const { yyyymm } = prevMonth();
   // 1) 인구: 시도 단위 연말 인구 원본에서 시도별 추이를 구한다.
+  // collectPopulation이 실패하면(예: 기관 API HTTP_ERROR 04) popError에
+  // 남겨 detector.json 인구 신호에 level:"error"로 표기한다 — 이전처럼
+  // 조용히 level:"missing"으로만 남기지 않는다.
   let popRows = [];
+  let popError = null;
   try {
     const pop = await collectPopulation();
     popRows = pop.rows || [];
-  } catch (e) { popRows = []; }
+  } catch (e) { popRows = []; popError = String(e.message).replace(KEY, '[KEY]'); }
   const regions = [];
   for (const r of DETECTOR_REGIONS) {
     // 2) 집값: 구별 실거래가 조회 후 합산(중위값은 전 구 거래 합산 기준).
@@ -639,15 +733,19 @@ async function collectDetector() {
       com = { count: res.totalCount ?? res.items.length, status: 'live', error: null };
     } catch (e) { com = { count: null, status: 'error', error: String(e.message).replace(KEY, '[KEY]') }; }
     // 4) 학교: 키가 있을 때만 시도+시군구별 학교 수.
+    // 구가 여러 개인 지역은 구별로 따로 조회해 성공한 구만 합산한다
+    // (한 구의 실패가 지역 전체를 죽이던 버그 수정).
     let sch = { count: null, status: 'pending', error: null };
     if (SCHOOL_KEY) {
       try {
-        let total = 0; let ok = false;
+        let total = 0; let ok = false; const errors = [];
         for (const cd of r.lawd) {
-          const one = await fetchSchoolCount(r.sidoCode, cd);
-          if (one.count !== null) { total += one.count; ok = true; }
+          try {
+            const one = await fetchSchoolCount(r.sidoCode, cd);
+            if (one.count !== null) { total += one.count; ok = true; }
+          } catch (e) { errors.push(`${cd}: ${String(e.message).replace(SCHOOL_KEY, '[KEY]')}`); }
         }
-        sch = ok ? { count: total, status: 'live', error: null } : { count: null, status: 'error', error: '학교 수 조회 결과 없음' };
+        sch = ok ? { count: total, status: 'live', error: null } : { count: null, status: 'error', error: errors.join(' | ') || '학교 수 조회 결과 없음' };
       } catch (e) { sch = { count: null, status: 'error', error: String(e.message).replace(SCHOOL_KEY, '[KEY]') }; }
     }
     // 인구 신호: 시도 추이 (시·군·구 단위 인구 API는 존재하지 않음 — 대용 신호로 명시).
@@ -665,7 +763,7 @@ async function collectDetector() {
     regions.push({
       name: r.name, province: r.province, lawdCodes: r.lawd, score, stage: detectorStage(score),
       signals: {
-        population: { score: popScore, value: trend.latestPop, trendPct: trend.trendPct, latestYear: trend.latestYear, prevYear: trend.prevYear, source: '행정안전부 통계연보 지역별 주민등록인구(시도 단위 연말 인구)', level: trend.trendPct !== null ? 'real-sido' : 'missing' },
+        population: { score: popScore, value: trend.latestPop, trendPct: trend.trendPct, latestYear: trend.latestYear, prevYear: trend.prevYear, error: popError, source: '행정안전부 통계연보 지역별 주민등록인구(시도 단위 연말 인구)', level: trend.trendPct !== null ? 'real-sido' : (popError ? 'error' : 'missing') },
         school: { score: schoolScore, count: sch.count, status: sch.status, error: sch.error, source: '학교알리미 공시정보(학교기본정보)', level: sch.status === 'live' ? 'real' : sch.status },
         commercial: { score: comScore, count: com.count, radiusM: 3000, center: { cx: r.cx, cy: r.cy }, status: com.status, error: com.error, source: '소상공인시장진흥공단 상가(상권)정보(반경 조회)', level: com.status === 'live' ? 'real' : 'error' },
         apt: { score: aptScore, medianManwon: apt.medianManwon, dealCount: apt.dealCount, period: yyyymm, status: apt.status, error: apt.error, source: '국토교통부 아파트 매매 실거래가', level: apt.status === 'live' ? 'real' : 'error' },
@@ -726,4 +824,4 @@ async function main() {
 
 if (require.main === module) main();
 
-module.exports = { scoreWater, scoreSoil, scoreTide, median, parseXmlItems, num, findLatestWaterMonth, scorePopTrend, scoreLogScale, detectorStage, sidoTrend, popRowFields, DETECTOR_REGIONS };
+module.exports = { scoreWater, scoreSoil, scoreTide, median, parseXmlItems, num, findLatestWaterMonth, scorePopTrend, scoreLogScale, detectorStage, sidoTrend, popRowFields, DETECTOR_REGIONS, fetchSchoolCount, collectPopulation, collectDetector, xmlGatewayError, isSchoolSuccessCode };
