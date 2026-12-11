@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-12-11T08:19:54.172Z",
+  "updatedAt": "2026-12-11T08:38:25.063Z",
   "status": "live",
   "file": "detector.json",
   "project": "detector",
@@ -12,7 +12,7 @@
     "populationLv": null,
     "populationPattern": null
   },
-  "note": "인구 신호는 시군구 월별 실측이다: 행정안전부_법정동별 성/연령별 주민등록 인구수(1741000/stdgSexdAgePpltn, lv=2 시군구 단위, 단월 조회, 등록구분 전체, stdgCd 필수·numOfRows≤100 — 공식 상세 스펙 확인)에서 최신 월과 1년 전 동월의 시군구 합계를 구해 전년 동월 대비 증감률로 점수를 낸다. stdgCd 해석이 스펙에 명시돼 있지 않아 lv6-단일/ lv2-구/ lv2-전국/ lv2-시도/ lv3-구 5가지 패턴을 화성시 기준으로 프로브해 검증된 첫 패턴을 쓴다(채택 패턴은 period.populationPattern). 월별 API가 실패하면 구 연보 시도 추이(level:\"real-sido\")로 폴백하고, 그것도 안 되면 이전 실행의 추이를 level:\"stale\"로 재사용하고 출처 시점을 표기한다(추이를 지어내지 않는다). 상가 신호는 시청 기준 반경 3km 내 상가 수, 집값 신호는 전월 실거래 건수(로그 스케일), 학교 신호는 학교 수(로그 스케일, 학교알리미 공식 시도시군구코드표 기준 — 강원 51/전북 52 특별자치도 코드 적용)다. 학교 신호는 SCHOOL_INFO_KEY 시크릿이 등록돼야 실제 데이터가 된다.",
+  "note": "인구 신호는 시군구 월별 실측이다: 행정안전부_법정동별 성/연령별 주민등록 인구수(1741000/stdgSexdAgePpltn/selectStdgSexdAgePpltn — 카탈로그 contentUrl에는 오퍼레이션명이 빠져 있어 bare 경로로는 게이트웨이 400/12 \"서비스 없음\"이 났다. 2026-12-11 더미 키 프로브로 확인하고 경로를 고쳤다, lv=2 시군구 단위, 단월 조회, 등록구분 전체, stdgCd 필수·numOfRows≤100 — 공식 상세 스펙 확인)에서 최신 월과 1년 전 동월의 시군구 합계를 구해 전년 동월 대비 증감률로 점수를 낸다. stdgCd 해석이 스펙에 명시돼 있지 않아 lv6-단일/ lv2-구/ lv2-전국/ lv2-시도/ lv3-구 5가지 패턴을 화성시 기준으로 프로브해 검증된 첫 패턴을 쓴다(채택 패턴은 period.populationPattern). 월별 API가 실패하면 구 연보 시도 추이(level:\"real-sido\")로 폴백하고, 그것도 안 되면 이전 실행의 추이를 level:\"stale\"로 재사용하고 출처 시점을 표기한다(추이를 지어내지 않는다). 상가 신호는 시청 기준 반경 3km 내 상가 수, 집값 신호는 전월 실거래 건수(로그 스케일), 학교 신호는 학교 수(로그 스케일, 학교알리미 공식 시도시군구코드표 기준 — 강원 51/전북 52 특별자치도 코드 적용)다. 학교 신호는 SCHOOL_INFO_KEY 시크릿이 등록돼야 실제 데이터가 된다.",
   "schoolKeyPresent": true,
   "averageScore": 75,
   "regions": [
@@ -33,7 +33,7 @@
           "prevYear": null,
           "month": null,
           "prevMonth": null,
-          "error": "시군구 월별 인구(202608): 모든 조회 패턴 실패 — lv6-gu: 시군구 월별 인구 202608(lv=6, stdgCd=4159000000): HTTP 400 | lv2-gu: 시군구 월별 인구 202608(lv=2, stdgCd=4159000000): HTTP 400 | lv2-nationwide: 시군구 월별 인구 202608(lv=2, stdgCd 없음): HTTP 400 | lv2-sido: 시군구 월별 인구 202608(lv=2, stdgCd=4100000000): HTTP 400 | lv3-gu: 시군구 월별 인구 202608(lv=3, stdgCd=4159000000): HTTP 400 | 연보 폴백 실패: 주민등록인구: HTTP_ERROR (returnReasonCode 04): HTTP 에러",
+          "error": "시군구 월별 인구 202608(lv=3, stdgCd=4159000000): 요청 시간 초과 (20초) | 연보 폴백 실패: 주민등록인구: HTTP_ERROR (returnReasonCode 04): HTTP 에러",
           "staleAsOf": null,
           "source": "행정안전부 통계연보 지역별 주민등록인구(시도 단위 연말 인구)",
           "level": "error"
@@ -101,7 +101,7 @@
           "prevYear": null,
           "month": null,
           "prevMonth": null,
-          "error": "시군구 월별 인구(202608): 모든 조회 패턴 실패 — lv6-gu: 시군구 월별 인구 202608(lv=6, stdgCd=4159000000): HTTP 400 | lv2-gu: 시군구 월별 인구 202608(lv=2, stdgCd=4159000000): HTTP 400 | lv2-nationwide: 시군구 월별 인구 202608(lv=2, stdgCd 없음): HTTP 400 | lv2-sido: 시군구 월별 인구 202608(lv=2, stdgCd=4100000000): HTTP 400 | lv3-gu: 시군구 월별 인구 202608(lv=3, stdgCd=4159000000): HTTP 400 | 연보 폴백 실패: 주민등록인구: HTTP_ERROR (returnReasonCode 04): HTTP 에러",
+          "error": "시군구 월별 인구 202608(lv=3, stdgCd=4159000000): 요청 시간 초과 (20초) | 연보 폴백 실패: 주민등록인구: HTTP_ERROR (returnReasonCode 04): HTTP 에러",
           "staleAsOf": null,
           "source": "행정안전부 통계연보 지역별 주민등록인구(시도 단위 연말 인구)",
           "level": "error"
@@ -166,7 +166,7 @@
           "prevYear": null,
           "month": null,
           "prevMonth": null,
-          "error": "시군구 월별 인구(202608): 모든 조회 패턴 실패 — lv6-gu: 시군구 월별 인구 202608(lv=6, stdgCd=4159000000): HTTP 400 | lv2-gu: 시군구 월별 인구 202608(lv=2, stdgCd=4159000000): HTTP 400 | lv2-nationwide: 시군구 월별 인구 202608(lv=2, stdgCd 없음): HTTP 400 | lv2-sido: 시군구 월별 인구 202608(lv=2, stdgCd=4100000000): HTTP 400 | lv3-gu: 시군구 월별 인구 202608(lv=3, stdgCd=4159000000): HTTP 400 | 연보 폴백 실패: 주민등록인구: HTTP_ERROR (returnReasonCode 04): HTTP 에러",
+          "error": "시군구 월별 인구 202608(lv=3, stdgCd=4159000000): 요청 시간 초과 (20초) | 연보 폴백 실패: 주민등록인구: HTTP_ERROR (returnReasonCode 04): HTTP 에러",
           "staleAsOf": null,
           "source": "행정안전부 통계연보 지역별 주민등록인구(시도 단위 연말 인구)",
           "level": "error"
@@ -230,7 +230,7 @@
           "prevYear": null,
           "month": null,
           "prevMonth": null,
-          "error": "시군구 월별 인구(202608): 모든 조회 패턴 실패 — lv6-gu: 시군구 월별 인구 202608(lv=6, stdgCd=4159000000): HTTP 400 | lv2-gu: 시군구 월별 인구 202608(lv=2, stdgCd=4159000000): HTTP 400 | lv2-nationwide: 시군구 월별 인구 202608(lv=2, stdgCd 없음): HTTP 400 | lv2-sido: 시군구 월별 인구 202608(lv=2, stdgCd=4100000000): HTTP 400 | lv3-gu: 시군구 월별 인구 202608(lv=3, stdgCd=4159000000): HTTP 400 | 연보 폴백 실패: 주민등록인구: HTTP_ERROR (returnReasonCode 04): HTTP 에러",
+          "error": "시군구 월별 인구 202608(lv=3, stdgCd=4159000000): 요청 시간 초과 (20초) | 연보 폴백 실패: 주민등록인구: HTTP_ERROR (returnReasonCode 04): HTTP 에러",
           "staleAsOf": null,
           "source": "행정안전부 통계연보 지역별 주민등록인구(시도 단위 연말 인구)",
           "level": "error"
@@ -297,7 +297,7 @@
           "prevYear": null,
           "month": null,
           "prevMonth": null,
-          "error": "시군구 월별 인구(202608): 모든 조회 패턴 실패 — lv6-gu: 시군구 월별 인구 202608(lv=6, stdgCd=4159000000): HTTP 400 | lv2-gu: 시군구 월별 인구 202608(lv=2, stdgCd=4159000000): HTTP 400 | lv2-nationwide: 시군구 월별 인구 202608(lv=2, stdgCd 없음): HTTP 400 | lv2-sido: 시군구 월별 인구 202608(lv=2, stdgCd=4100000000): HTTP 400 | lv3-gu: 시군구 월별 인구 202608(lv=3, stdgCd=4159000000): HTTP 400 | 연보 폴백 실패: 주민등록인구: HTTP_ERROR (returnReasonCode 04): HTTP 에러",
+          "error": "시군구 월별 인구 202608(lv=3, stdgCd=4159000000): 요청 시간 초과 (20초) | 연보 폴백 실패: 주민등록인구: HTTP_ERROR (returnReasonCode 04): HTTP 에러",
           "staleAsOf": null,
           "source": "행정안전부 통계연보 지역별 주민등록인구(시도 단위 연말 인구)",
           "level": "error"
@@ -363,7 +363,7 @@
           "prevYear": null,
           "month": null,
           "prevMonth": null,
-          "error": "시군구 월별 인구(202608): 모든 조회 패턴 실패 — lv6-gu: 시군구 월별 인구 202608(lv=6, stdgCd=4159000000): HTTP 400 | lv2-gu: 시군구 월별 인구 202608(lv=2, stdgCd=4159000000): HTTP 400 | lv2-nationwide: 시군구 월별 인구 202608(lv=2, stdgCd 없음): HTTP 400 | lv2-sido: 시군구 월별 인구 202608(lv=2, stdgCd=4100000000): HTTP 400 | lv3-gu: 시군구 월별 인구 202608(lv=3, stdgCd=4159000000): HTTP 400 | 연보 폴백 실패: 주민등록인구: HTTP_ERROR (returnReasonCode 04): HTTP 에러",
+          "error": "시군구 월별 인구 202608(lv=3, stdgCd=4159000000): 요청 시간 초과 (20초) | 연보 폴백 실패: 주민등록인구: HTTP_ERROR (returnReasonCode 04): HTTP 에러",
           "staleAsOf": null,
           "source": "행정안전부 통계연보 지역별 주민등록인구(시도 단위 연말 인구)",
           "level": "error"
@@ -426,7 +426,7 @@
           "prevYear": null,
           "month": null,
           "prevMonth": null,
-          "error": "시군구 월별 인구(202608): 모든 조회 패턴 실패 — lv6-gu: 시군구 월별 인구 202608(lv=6, stdgCd=4159000000): HTTP 400 | lv2-gu: 시군구 월별 인구 202608(lv=2, stdgCd=4159000000): HTTP 400 | lv2-nationwide: 시군구 월별 인구 202608(lv=2, stdgCd 없음): HTTP 400 | lv2-sido: 시군구 월별 인구 202608(lv=2, stdgCd=4100000000): HTTP 400 | lv3-gu: 시군구 월별 인구 202608(lv=3, stdgCd=4159000000): HTTP 400 | 연보 폴백 실패: 주민등록인구: HTTP_ERROR (returnReasonCode 04): HTTP 에러",
+          "error": "시군구 월별 인구 202608(lv=3, stdgCd=4159000000): 요청 시간 초과 (20초) | 연보 폴백 실패: 주민등록인구: HTTP_ERROR (returnReasonCode 04): HTTP 에러",
           "staleAsOf": null,
           "source": "행정안전부 통계연보 지역별 주민등록인구(시도 단위 연말 인구)",
           "level": "error"
@@ -489,7 +489,7 @@
           "prevYear": null,
           "month": null,
           "prevMonth": null,
-          "error": "시군구 월별 인구(202608): 모든 조회 패턴 실패 — lv6-gu: 시군구 월별 인구 202608(lv=6, stdgCd=4159000000): HTTP 400 | lv2-gu: 시군구 월별 인구 202608(lv=2, stdgCd=4159000000): HTTP 400 | lv2-nationwide: 시군구 월별 인구 202608(lv=2, stdgCd 없음): HTTP 400 | lv2-sido: 시군구 월별 인구 202608(lv=2, stdgCd=4100000000): HTTP 400 | lv3-gu: 시군구 월별 인구 202608(lv=3, stdgCd=4159000000): HTTP 400 | 연보 폴백 실패: 주민등록인구: HTTP_ERROR (returnReasonCode 04): HTTP 에러",
+          "error": "시군구 월별 인구 202608(lv=3, stdgCd=4159000000): 요청 시간 초과 (20초) | 연보 폴백 실패: 주민등록인구: HTTP_ERROR (returnReasonCode 04): HTTP 에러",
           "staleAsOf": null,
           "source": "행정안전부 통계연보 지역별 주민등록인구(시도 단위 연말 인구)",
           "level": "error"
@@ -552,7 +552,7 @@
           "prevYear": null,
           "month": null,
           "prevMonth": null,
-          "error": "시군구 월별 인구(202608): 모든 조회 패턴 실패 — lv6-gu: 시군구 월별 인구 202608(lv=6, stdgCd=4159000000): HTTP 400 | lv2-gu: 시군구 월별 인구 202608(lv=2, stdgCd=4159000000): HTTP 400 | lv2-nationwide: 시군구 월별 인구 202608(lv=2, stdgCd 없음): HTTP 400 | lv2-sido: 시군구 월별 인구 202608(lv=2, stdgCd=4100000000): HTTP 400 | lv3-gu: 시군구 월별 인구 202608(lv=3, stdgCd=4159000000): HTTP 400 | 연보 폴백 실패: 주민등록인구: HTTP_ERROR (returnReasonCode 04): HTTP 에러",
+          "error": "시군구 월별 인구 202608(lv=3, stdgCd=4159000000): 요청 시간 초과 (20초) | 연보 폴백 실패: 주민등록인구: HTTP_ERROR (returnReasonCode 04): HTTP 에러",
           "staleAsOf": null,
           "source": "행정안전부 통계연보 지역별 주민등록인구(시도 단위 연말 인구)",
           "level": "error"
@@ -615,7 +615,7 @@
           "prevYear": null,
           "month": null,
           "prevMonth": null,
-          "error": "시군구 월별 인구(202608): 모든 조회 패턴 실패 — lv6-gu: 시군구 월별 인구 202608(lv=6, stdgCd=4159000000): HTTP 400 | lv2-gu: 시군구 월별 인구 202608(lv=2, stdgCd=4159000000): HTTP 400 | lv2-nationwide: 시군구 월별 인구 202608(lv=2, stdgCd 없음): HTTP 400 | lv2-sido: 시군구 월별 인구 202608(lv=2, stdgCd=4100000000): HTTP 400 | lv3-gu: 시군구 월별 인구 202608(lv=3, stdgCd=4159000000): HTTP 400 | 연보 폴백 실패: 주민등록인구: HTTP_ERROR (returnReasonCode 04): HTTP 에러",
+          "error": "시군구 월별 인구 202608(lv=3, stdgCd=4159000000): 요청 시간 초과 (20초) | 연보 폴백 실패: 주민등록인구: HTTP_ERROR (returnReasonCode 04): HTTP 에러",
           "staleAsOf": null,
           "source": "행정안전부 통계연보 지역별 주민등록인구(시도 단위 연말 인구)",
           "level": "error"
@@ -678,7 +678,7 @@
           "prevYear": null,
           "month": null,
           "prevMonth": null,
-          "error": "시군구 월별 인구(202608): 모든 조회 패턴 실패 — lv6-gu: 시군구 월별 인구 202608(lv=6, stdgCd=4159000000): HTTP 400 | lv2-gu: 시군구 월별 인구 202608(lv=2, stdgCd=4159000000): HTTP 400 | lv2-nationwide: 시군구 월별 인구 202608(lv=2, stdgCd 없음): HTTP 400 | lv2-sido: 시군구 월별 인구 202608(lv=2, stdgCd=4100000000): HTTP 400 | lv3-gu: 시군구 월별 인구 202608(lv=3, stdgCd=4159000000): HTTP 400 | 연보 폴백 실패: 주민등록인구: HTTP_ERROR (returnReasonCode 04): HTTP 에러",
+          "error": "시군구 월별 인구 202608(lv=3, stdgCd=4159000000): 요청 시간 초과 (20초) | 연보 폴백 실패: 주민등록인구: HTTP_ERROR (returnReasonCode 04): HTTP 에러",
           "staleAsOf": null,
           "source": "행정안전부 통계연보 지역별 주민등록인구(시도 단위 연말 인구)",
           "level": "error"
@@ -741,7 +741,7 @@
           "prevYear": null,
           "month": null,
           "prevMonth": null,
-          "error": "시군구 월별 인구(202608): 모든 조회 패턴 실패 — lv6-gu: 시군구 월별 인구 202608(lv=6, stdgCd=4159000000): HTTP 400 | lv2-gu: 시군구 월별 인구 202608(lv=2, stdgCd=4159000000): HTTP 400 | lv2-nationwide: 시군구 월별 인구 202608(lv=2, stdgCd 없음): HTTP 400 | lv2-sido: 시군구 월별 인구 202608(lv=2, stdgCd=4100000000): HTTP 400 | lv3-gu: 시군구 월별 인구 202608(lv=3, stdgCd=4159000000): HTTP 400 | 연보 폴백 실패: 주민등록인구: HTTP_ERROR (returnReasonCode 04): HTTP 에러",
+          "error": "시군구 월별 인구 202608(lv=3, stdgCd=4159000000): 요청 시간 초과 (20초) | 연보 폴백 실패: 주민등록인구: HTTP_ERROR (returnReasonCode 04): HTTP 에러",
           "staleAsOf": null,
           "source": "행정안전부 통계연보 지역별 주민등록인구(시도 단위 연말 인구)",
           "level": "error"

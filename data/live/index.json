@@ -1,61 +1,61 @@
 {
-  "updatedAt": "2026-12-11T08:19:54.172Z",
+  "updatedAt": "2026-12-11T08:38:25.063Z",
   "source": "data.go.kr",
   "files": {
     "water.json": {
       "status": "live",
       "project": "water",
-      "updatedAt": "2026-12-11T08:19:54.172Z"
+      "updatedAt": "2026-12-11T08:38:25.063Z"
     },
     "algae.json": {
       "status": "live",
       "project": "water",
-      "updatedAt": "2026-12-11T08:19:54.172Z"
+      "updatedAt": "2026-12-11T08:38:25.063Z"
     },
     "tidal.json": {
       "status": "live",
       "project": "tidal",
-      "updatedAt": "2026-12-11T08:19:54.172Z"
+      "updatedAt": "2026-12-11T08:38:25.063Z"
     },
     "soil.json": {
       "status": "live",
       "project": "soil",
-      "updatedAt": "2026-12-11T08:19:54.172Z"
+      "updatedAt": "2026-12-11T08:38:25.063Z"
     },
     "price.json": {
       "status": "live",
       "project": "cart",
-      "updatedAt": "2026-12-11T08:19:54.172Z"
+      "updatedAt": "2026-12-11T08:38:25.063Z"
     },
     "fire.json": {
       "status": "live",
       "project": "tidal",
-      "updatedAt": "2026-12-11T08:19:54.172Z"
+      "updatedAt": "2026-12-11T08:38:25.063Z"
     },
     "building.json": {
       "status": "live",
       "project": "building",
-      "updatedAt": "2026-12-11T08:19:54.172Z"
+      "updatedAt": "2026-12-11T08:38:25.063Z"
     },
     "population.json": {
       "status": "error",
       "error": "주민등록인구: HTTP_ERROR (returnReasonCode 04): HTTP 에러",
-      "updatedAt": "2026-12-11T08:19:54.172Z"
+      "updatedAt": "2026-12-11T08:38:25.063Z"
     },
     "commercial.json": {
       "status": "live",
       "project": "detector",
-      "updatedAt": "2026-12-11T08:19:54.172Z"
+      "updatedAt": "2026-12-11T08:38:25.063Z"
     },
     "apt.json": {
       "status": "live",
       "project": "detector",
-      "updatedAt": "2026-12-11T08:19:54.172Z"
+      "updatedAt": "2026-12-11T08:38:25.063Z"
     },
     "detector.json": {
       "status": "live",
       "project": "detector",
-      "updatedAt": "2026-12-11T08:19:54.172Z"
+      "updatedAt": "2026-12-11T08:38:25.063Z"
     }
   }
 }
