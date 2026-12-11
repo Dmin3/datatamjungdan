@@ -1,0 +1,682 @@
+{
+  "updatedAt": "2026-12-11T03:36:42.133Z",
+  "status": "live",
+  "file": "detector.json",
+  "project": "detector",
+  "projectName": "사라지는 동네 탐지기",
+  "source": "data.go.kr 주민등록인구·상가·아파트 실거래가 + 학교알리미 공시정보",
+  "period": {
+    "aptMonth": "202611"
+  },
+  "note": "인구 신호는 시도 단위 연말 인구의 전년 대비 증감률(대용)이다. 시·군·구 월별 인구를 주는 승인 API는 없다. 상가 신호는 시청 기준 반경 3km 내 상가 수, 집값 신호는 전월 실거래 건수(로그 스케일), 학교 신호는 학교 수(로그 스케일)다. 학교 신호는 SCHOOL_INFO_KEY 시크릿이 등록돼야 실제 데이터가 된다.",
+  "schoolKeyPresent": true,
+  "averageScore": 68,
+  "regions": [
+    {
+      "name": "화성시",
+      "province": "경기도",
+      "lawdCodes": [
+        "41590"
+      ],
+      "score": 36,
+      "stage": "위험",
+      "signals": {
+        "population": {
+          "score": null,
+          "value": null,
+          "trendPct": null,
+          "latestYear": null,
+          "prevYear": null,
+          "source": "행정안전부 통계연보 지역별 주민등록인구(시도 단위 연말 인구)",
+          "level": "missing"
+        },
+        "school": {
+          "score": null,
+          "count": null,
+          "status": "error",
+          "error": "학교알리미: resultCode success",
+          "source": "학교알리미 공시정보(학교기본정보)",
+          "level": "error"
+        },
+        "commercial": {
+          "score": 72,
+          "count": 766,
+          "radiusM": 3000,
+          "center": {
+            "cx": 126.767,
+            "cy": 37.199
+          },
+          "status": "live",
+          "error": null,
+          "source": "소상공인시장진흥공단 상가(상권)정보(반경 조회)",
+          "level": "real"
+        },
+        "apt": {
+          "score": 0,
+          "medianManwon": null,
+          "dealCount": 0,
+          "period": "202611",
+          "status": "live",
+          "error": null,
+          "source": "국토교통부 아파트 매매 실거래가",
+          "level": "real"
+        }
+      },
+      "weightsUsed": [
+        20,
+        20
+      ]
+    },
+    {
+      "name": "용인시",
+      "province": "경기도",
+      "lawdCodes": [
+        "41461",
+        "41463",
+        "41465"
+      ],
+      "score": 96,
+      "stage": "양호",
+      "signals": {
+        "population": {
+          "score": null,
+          "value": null,
+          "trendPct": null,
+          "latestYear": null,
+          "prevYear": null,
+          "source": "행정안전부 통계연보 지역별 주민등록인구(시도 단위 연말 인구)",
+          "level": "missing"
+        },
+        "school": {
+          "score": null,
+          "count": null,
+          "status": "error",
+          "error": "학교알리미: resultCode success",
+          "source": "학교알리미 공시정보(학교기본정보)",
+          "level": "error"
+        },
+        "commercial": {
+          "score": 91,
+          "count": 4552,
+          "radiusM": 3000,
+          "center": {
+            "cx": 127.177,
+            "cy": 37.241
+          },
+          "status": "live",
+          "error": null,
+          "source": "소상공인시장진흥공단 상가(상권)정보(반경 조회)",
+          "level": "real"
+        },
+        "apt": {
+          "score": 100,
+          "medianManwon": 61200,
+          "dealCount": 1050,
+          "period": "202611",
+          "status": "live",
+          "error": null,
+          "source": "국토교통부 아파트 매매 실거래가",
+          "level": "real"
+        }
+      },
+      "weightsUsed": [
+        20,
+        20
+      ]
+    },
+    {
+      "name": "김포시",
+      "province": "경기도",
+      "lawdCodes": [
+        "41570"
+      ],
+      "score": 99,
+      "stage": "양호",
+      "signals": {
+        "population": {
+          "score": null,
+          "value": null,
+          "trendPct": null,
+          "latestYear": null,
+          "prevYear": null,
+          "source": "행정안전부 통계연보 지역별 주민등록인구(시도 단위 연말 인구)",
+          "level": "missing"
+        },
+        "school": {
+          "score": null,
+          "count": null,
+          "status": "error",
+          "error": "학교알리미: resultCode success",
+          "source": "학교알리미 공시정보(학교기본정보)",
+          "level": "error"
+        },
+        "commercial": {
+          "score": 98,
+          "count": 8629,
+          "radiusM": 3000,
+          "center": {
+            "cx": 126.716,
+            "cy": 37.615
+          },
+          "status": "live",
+          "error": null,
+          "source": "소상공인시장진흥공단 상가(상권)정보(반경 조회)",
+          "level": "real"
+        },
+        "apt": {
+          "score": 100,
+          "medianManwon": 40650,
+          "dealCount": 284,
+          "period": "202611",
+          "status": "live",
+          "error": null,
+          "source": "국토교통부 아파트 매매 실거래가",
+          "level": "real"
+        }
+      },
+      "weightsUsed": [
+        20,
+        20
+      ]
+    },
+    {
+      "name": "천안시",
+      "province": "충청남도",
+      "lawdCodes": [
+        "44131",
+        "44133"
+      ],
+      "score": 100,
+      "stage": "양호",
+      "signals": {
+        "population": {
+          "score": null,
+          "value": null,
+          "trendPct": null,
+          "latestYear": null,
+          "prevYear": null,
+          "source": "행정안전부 통계연보 지역별 주민등록인구(시도 단위 연말 인구)",
+          "level": "missing"
+        },
+        "school": {
+          "score": null,
+          "count": null,
+          "status": "error",
+          "error": "학교알리미: resultCode success",
+          "source": "학교알리미 공시정보(학교기본정보)",
+          "level": "error"
+        },
+        "commercial": {
+          "score": 100,
+          "count": 16578,
+          "radiusM": 3000,
+          "center": {
+            "cx": 127.114,
+            "cy": 36.815
+          },
+          "status": "live",
+          "error": null,
+          "source": "소상공인시장진흥공단 상가(상권)정보(반경 조회)",
+          "level": "real"
+        },
+        "apt": {
+          "score": 100,
+          "medianManwon": 19250,
+          "dealCount": 570,
+          "period": "202611",
+          "status": "live",
+          "error": null,
+          "source": "국토교통부 아파트 매매 실거래가",
+          "level": "real"
+        }
+      },
+      "weightsUsed": [
+        20,
+        20
+      ]
+    },
+    {
+      "name": "청주시",
+      "province": "충청북도",
+      "lawdCodes": [
+        "43111",
+        "43112",
+        "43113",
+        "43114"
+      ],
+      "score": 100,
+      "stage": "양호",
+      "signals": {
+        "population": {
+          "score": null,
+          "value": null,
+          "trendPct": null,
+          "latestYear": null,
+          "prevYear": null,
+          "source": "행정안전부 통계연보 지역별 주민등록인구(시도 단위 연말 인구)",
+          "level": "missing"
+        },
+        "school": {
+          "score": null,
+          "count": null,
+          "status": "error",
+          "error": "학교알리미: resultCode success",
+          "source": "학교알리미 공시정보(학교기본정보)",
+          "level": "error"
+        },
+        "commercial": {
+          "score": 100,
+          "count": 16600,
+          "radiusM": 3000,
+          "center": {
+            "cx": 127.489,
+            "cy": 36.642
+          },
+          "status": "live",
+          "error": null,
+          "source": "소상공인시장진흥공단 상가(상권)정보(반경 조회)",
+          "level": "real"
+        },
+        "apt": {
+          "score": 100,
+          "medianManwon": 27400,
+          "dealCount": 872,
+          "period": "202611",
+          "status": "live",
+          "error": null,
+          "source": "국토교통부 아파트 매매 실거래가",
+          "level": "real"
+        }
+      },
+      "weightsUsed": [
+        20,
+        20
+      ]
+    },
+    {
+      "name": "군산시",
+      "province": "전라북도",
+      "lawdCodes": [
+        "45130"
+      ],
+      "score": 49,
+      "stage": "주의",
+      "signals": {
+        "population": {
+          "score": null,
+          "value": null,
+          "trendPct": null,
+          "latestYear": null,
+          "prevYear": null,
+          "source": "행정안전부 통계연보 지역별 주민등록인구(시도 단위 연말 인구)",
+          "level": "missing"
+        },
+        "school": {
+          "score": null,
+          "count": null,
+          "status": "error",
+          "error": "학교알리미: resultCode fail",
+          "source": "학교알리미 공시정보(학교기본정보)",
+          "level": "error"
+        },
+        "commercial": {
+          "score": 97,
+          "count": 7622,
+          "radiusM": 3000,
+          "center": {
+            "cx": 126.737,
+            "cy": 35.968
+          },
+          "status": "live",
+          "error": null,
+          "source": "소상공인시장진흥공단 상가(상권)정보(반경 조회)",
+          "level": "real"
+        },
+        "apt": {
+          "score": 0,
+          "medianManwon": null,
+          "dealCount": 0,
+          "period": "202611",
+          "status": "live",
+          "error": null,
+          "source": "국토교통부 아파트 매매 실거래가",
+          "level": "real"
+        }
+      },
+      "weightsUsed": [
+        20,
+        20
+      ]
+    },
+    {
+      "name": "영주시",
+      "province": "경상북도",
+      "lawdCodes": [
+        "47210"
+      ],
+      "score": 82,
+      "stage": "양호",
+      "signals": {
+        "population": {
+          "score": null,
+          "value": null,
+          "trendPct": null,
+          "latestYear": null,
+          "prevYear": null,
+          "source": "행정안전부 통계연보 지역별 주민등록인구(시도 단위 연말 인구)",
+          "level": "missing"
+        },
+        "school": {
+          "score": null,
+          "count": null,
+          "status": "error",
+          "error": "학교알리미: resultCode success",
+          "source": "학교알리미 공시정보(학교기본정보)",
+          "level": "error"
+        },
+        "commercial": {
+          "score": 91,
+          "count": 4374,
+          "radiusM": 3000,
+          "center": {
+            "cx": 128.624,
+            "cy": 36.806
+          },
+          "status": "live",
+          "error": null,
+          "source": "소상공인시장진흥공단 상가(상권)정보(반경 조회)",
+          "level": "real"
+        },
+        "apt": {
+          "score": 72,
+          "medianManwon": 15500,
+          "dealCount": 45,
+          "period": "202611",
+          "status": "live",
+          "error": null,
+          "source": "국토교통부 아파트 매매 실거래가",
+          "level": "real"
+        }
+      },
+      "weightsUsed": [
+        20,
+        20
+      ]
+    },
+    {
+      "name": "태백시",
+      "province": "강원특별자치도",
+      "lawdCodes": [
+        "42180"
+      ],
+      "score": 42,
+      "stage": "주의",
+      "signals": {
+        "population": {
+          "score": null,
+          "value": null,
+          "trendPct": null,
+          "latestYear": null,
+          "prevYear": null,
+          "source": "행정안전부 통계연보 지역별 주민등록인구(시도 단위 연말 인구)",
+          "level": "missing"
+        },
+        "school": {
+          "score": null,
+          "count": null,
+          "status": "error",
+          "error": "학교알리미: resultCode fail",
+          "source": "학교알리미 공시정보(학교기본정보)",
+          "level": "error"
+        },
+        "commercial": {
+          "score": 83,
+          "count": 2026,
+          "radiusM": 3000,
+          "center": {
+            "cx": 128.986,
+            "cy": 37.165
+          },
+          "status": "live",
+          "error": null,
+          "source": "소상공인시장진흥공단 상가(상권)정보(반경 조회)",
+          "level": "real"
+        },
+        "apt": {
+          "score": 0,
+          "medianManwon": null,
+          "dealCount": 0,
+          "period": "202611",
+          "status": "live",
+          "error": null,
+          "source": "국토교통부 아파트 매매 실거래가",
+          "level": "real"
+        }
+      },
+      "weightsUsed": [
+        20,
+        20
+      ]
+    },
+    {
+      "name": "고흥군",
+      "province": "전라남도",
+      "lawdCodes": [
+        "46810"
+      ],
+      "score": 38,
+      "stage": "위험",
+      "signals": {
+        "population": {
+          "score": null,
+          "value": null,
+          "trendPct": null,
+          "latestYear": null,
+          "prevYear": null,
+          "source": "행정안전부 통계연보 지역별 주민등록인구(시도 단위 연말 인구)",
+          "level": "missing"
+        },
+        "school": {
+          "score": null,
+          "count": null,
+          "status": "error",
+          "error": "학교알리미: resultCode success",
+          "source": "학교알리미 공시정보(학교기본정보)",
+          "level": "error"
+        },
+        "commercial": {
+          "score": 76,
+          "count": 1074,
+          "radiusM": 3000,
+          "center": {
+            "cx": 127.285,
+            "cy": 34.608
+          },
+          "status": "live",
+          "error": null,
+          "source": "소상공인시장진흥공단 상가(상권)정보(반경 조회)",
+          "level": "real"
+        },
+        "apt": {
+          "score": 0,
+          "medianManwon": null,
+          "dealCount": 0,
+          "period": "202611",
+          "status": "live",
+          "error": null,
+          "source": "국토교통부 아파트 매매 실거래가",
+          "level": "real"
+        }
+      },
+      "weightsUsed": [
+        20,
+        20
+      ]
+    },
+    {
+      "name": "신안군",
+      "province": "전라남도",
+      "lawdCodes": [
+        "46860"
+      ],
+      "score": 45,
+      "stage": "주의",
+      "signals": {
+        "population": {
+          "score": null,
+          "value": null,
+          "trendPct": null,
+          "latestYear": null,
+          "prevYear": null,
+          "source": "행정안전부 통계연보 지역별 주민등록인구(시도 단위 연말 인구)",
+          "level": "missing"
+        },
+        "school": {
+          "score": null,
+          "count": null,
+          "status": "error",
+          "error": "학교알리미: resultCode success",
+          "source": "학교알리미 공시정보(학교기본정보)",
+          "level": "error"
+        },
+        "commercial": {
+          "score": 90,
+          "count": 3849,
+          "radiusM": 3000,
+          "center": {
+            "cx": 126.385,
+            "cy": 34.827
+          },
+          "status": "live",
+          "error": null,
+          "source": "소상공인시장진흥공단 상가(상권)정보(반경 조회)",
+          "level": "real"
+        },
+        "apt": {
+          "score": 0,
+          "medianManwon": null,
+          "dealCount": 0,
+          "period": "202611",
+          "status": "live",
+          "error": null,
+          "source": "국토교통부 아파트 매매 실거래가",
+          "level": "real"
+        }
+      },
+      "weightsUsed": [
+        20,
+        20
+      ]
+    },
+    {
+      "name": "울릉군",
+      "province": "경상북도",
+      "lawdCodes": [
+        "47940"
+      ],
+      "score": 36,
+      "stage": "위험",
+      "signals": {
+        "population": {
+          "score": null,
+          "value": null,
+          "trendPct": null,
+          "latestYear": null,
+          "prevYear": null,
+          "source": "행정안전부 통계연보 지역별 주민등록인구(시도 단위 연말 인구)",
+          "level": "missing"
+        },
+        "school": {
+          "score": null,
+          "count": null,
+          "status": "error",
+          "error": "학교알리미: resultCode success",
+          "source": "학교알리미 공시정보(학교기본정보)",
+          "level": "error"
+        },
+        "commercial": {
+          "score": 71,
+          "count": 682,
+          "radiusM": 3000,
+          "center": {
+            "cx": 130.906,
+            "cy": 37.484
+          },
+          "status": "live",
+          "error": null,
+          "source": "소상공인시장진흥공단 상가(상권)정보(반경 조회)",
+          "level": "real"
+        },
+        "apt": {
+          "score": 0,
+          "medianManwon": null,
+          "dealCount": 0,
+          "period": "202611",
+          "status": "live",
+          "error": null,
+          "source": "국토교통부 아파트 매매 실거래가",
+          "level": "real"
+        }
+      },
+      "weightsUsed": [
+        20,
+        20
+      ]
+    },
+    {
+      "name": "세종시",
+      "province": "세종특별자치시",
+      "lawdCodes": [
+        "36110"
+      ],
+      "score": 96,
+      "stage": "양호",
+      "signals": {
+        "population": {
+          "score": null,
+          "value": null,
+          "trendPct": null,
+          "latestYear": null,
+          "prevYear": null,
+          "source": "행정안전부 통계연보 지역별 주민등록인구(시도 단위 연말 인구)",
+          "level": "missing"
+        },
+        "school": {
+          "score": null,
+          "count": null,
+          "status": "error",
+          "error": "학교알리미: resultCode success",
+          "source": "학교알리미 공시정보(학교기본정보)",
+          "level": "error"
+        },
+        "commercial": {
+          "score": 92,
+          "count": 4990,
+          "radiusM": 3000,
+          "center": {
+            "cx": 127.289,
+            "cy": 36.48
+          },
+          "status": "live",
+          "error": null,
+          "source": "소상공인시장진흥공단 상가(상권)정보(반경 조회)",
+          "level": "real"
+        },
+        "apt": {
+          "score": 100,
+          "medianManwon": 48250,
+          "dealCount": 526,
+          "period": "202611",
+          "status": "live",
+          "error": null,
+          "source": "국토교통부 아파트 매매 실거래가",
+          "level": "real"
+        }
+      },
+      "weightsUsed": [
+        20,
+        20
+      ]
+    }
+  ]
+}

@@ -1,56 +1,61 @@
 {
-  "updatedAt": "2026-12-11T02:29:16.043Z",
+  "updatedAt": "2026-12-11T03:36:42.133Z",
   "source": "data.go.kr",
   "files": {
     "water.json": {
       "status": "live",
       "project": "water",
-      "updatedAt": "2026-12-11T02:29:16.043Z"
+      "updatedAt": "2026-12-11T03:36:42.133Z"
     },
     "algae.json": {
       "status": "live",
       "project": "water",
-      "updatedAt": "2026-12-11T02:29:16.043Z"
+      "updatedAt": "2026-12-11T03:36:42.133Z"
     },
     "tidal.json": {
       "status": "live",
       "project": "tidal",
-      "updatedAt": "2026-12-11T02:29:16.043Z"
+      "updatedAt": "2026-12-11T03:36:42.133Z"
     },
     "soil.json": {
       "status": "live",
       "project": "soil",
-      "updatedAt": "2026-12-11T02:29:16.043Z"
+      "updatedAt": "2026-12-11T03:36:42.133Z"
     },
     "price.json": {
       "status": "live",
       "project": "cart",
-      "updatedAt": "2026-12-11T02:29:16.043Z"
+      "updatedAt": "2026-12-11T03:36:42.133Z"
     },
     "fire.json": {
       "status": "live",
       "project": "tidal",
-      "updatedAt": "2026-12-11T02:29:16.043Z"
+      "updatedAt": "2026-12-11T03:36:42.133Z"
     },
     "building.json": {
       "status": "live",
       "project": "building",
-      "updatedAt": "2026-12-11T02:29:16.043Z"
+      "updatedAt": "2026-12-11T03:36:42.133Z"
     },
     "population.json": {
       "status": "live",
       "project": "detector",
-      "updatedAt": "2026-12-11T02:29:16.043Z"
+      "updatedAt": "2026-12-11T03:36:42.133Z"
     },
     "commercial.json": {
       "status": "live",
       "project": "detector",
-      "updatedAt": "2026-12-11T02:29:16.043Z"
+      "updatedAt": "2026-12-11T03:36:42.133Z"
     },
     "apt.json": {
       "status": "live",
       "project": "detector",
-      "updatedAt": "2026-12-11T02:29:16.043Z"
+      "updatedAt": "2026-12-11T03:36:42.133Z"
+    },
+    "detector.json": {
+      "status": "live",
+      "project": "detector",
+      "updatedAt": "2026-12-11T03:36:42.133Z"
     }
   }
 }
