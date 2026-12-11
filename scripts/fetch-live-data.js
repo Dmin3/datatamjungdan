@@ -45,16 +45,18 @@ function isTimeoutError(e) {
   return Boolean(e && (e.name === 'AbortError' || /요청 시간 초과/.test(String(e.message || ''))));
 }
 
-// 모든 fetch는 이 함수를 통한다. 20초 안에 응답이 없으면 AbortController로
-// 끊고, 타임아웃임을 알 수 있는 에러를 던진다.
-async function fetchWithTimeout(url, options = {}) {
+// 모든 fetch는 이 함수를 통한다. 기본 20초 안에 응답이 없으면 AbortController로
+// 끊고, 타임아웃임을 알 수 있는 에러를 던진다. timeoutMs를 주면 그 값을 쓴다
+// (시군구 월별 인구처럼 제공처가 느린 호출 전용 — run #11에서 lv=3이 20초에
+// 타임아웃돼, 인구 조회는 60초를 쓴다).
+async function fetchWithTimeout(url, options = {}, timeoutMs = FETCH_TIMEOUT_MS) {
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
     return await fetch(url, { ...options, signal: controller.signal });
   } catch (e) {
     if (e && e.name === 'AbortError') {
-      const err = new Error(`요청 시간 초과 (${FETCH_TIMEOUT_MS / 1000}초)`);
+      const err = new Error(`요청 시간 초과 (${timeoutMs / 1000}초)`);
       err.name = 'TimeoutError';
       throw err;
     }
@@ -140,14 +142,14 @@ function isSchoolSuccessCode(code) {
 }
 
 // ---- HTTP ----
-async function fetchText(url, params, label) {
+async function fetchText(url, params, label, timeoutMs = FETCH_TIMEOUT_MS) {
   const qs = new URLSearchParams({ serviceKey: KEY, ...params });
   const full = `${url}?${qs.toString()}`;
   let res;
   try {
-    res = await fetchWithTimeout(full, { headers: { Accept: '*/*' } });
+    res = await fetchWithTimeout(full, { headers: { Accept: '*/*' } }, timeoutMs);
   } catch (e) {
-    if (isTimeoutError(e)) throw new Error(`${label}: 요청 시간 초과 (${FETCH_TIMEOUT_MS / 1000}초)`);
+    if (isTimeoutError(e)) throw new Error(`${label}: 요청 시간 초과 (${timeoutMs / 1000}초)`);
     throw e;
   }
   const text = await res.text();
@@ -163,8 +165,8 @@ async function fetchText(url, params, label) {
   }
   return text;
 }
-async function fetchJson(url, params, label) {
-  const text = await fetchText(url, params, label);
+async function fetchJson(url, params, label, timeoutMs = FETCH_TIMEOUT_MS) {
+  const text = await fetchText(url, params, label, timeoutMs);
   let data;
   try { data = JSON.parse(text); } catch (e) {
     // 일부 API(XML 전용)는 type=json을 줘도 XML을 돌려준다 — XML로 폴백 파싱한다.
@@ -676,6 +678,15 @@ function scorePopTrend(pct) {
 // 자동화할 수 없다. 월별 파일 버전 탐색도 별도 작업이 필요하다.
 // 그래서 파일데이터 경로는 채택하지 않고 OpenAPI 경로 수정을 택한다.
 const MONTHLY_POP_URL = `${API_BASE}/1741000/stdgSexdAgePpltn/selectStdgSexdAgePpltn`;
+// 시군구 월별 인구 전용 타임아웃 60초 (run #11, 2026-12-11): 제공처(mois
+// 백엔드)가 lv=3 읍면동 조회에 20초 넘게 걸려 타임아웃됐다. 다른 API는
+// 기본 20초를 유지한다. 월별 수집 전체 상한은 180초, 수집기 상한 5분은 그대로다.
+const POP_TIMEOUT_MS = 60000;
+const MONTHLY_POP_DEADLINE_MS = 180000;
+// 구/시도 범위 조회에서 전체 행 수가 이 값을 넘으면 제공처가 stdgCd를
+// 무시하고 전국 단위 행을 돌려주는 것으로 보고 패턴 실패로 처리한다
+// (lv=2 전국은 ~229행, lv=3 화성 읍면동은 수십 행 수준이다).
+const MONTHLY_POP_SUSPICIOUS_TOTAL = 5000;
 // 조회 패턴. scope가 'gu'면 구 코드마다 stdgCd=구코드+'00000'으로 조회,
 // 'sido'면 시도 2자리+'00000000', 'none'이면 stdgCd 없이 전국 조회.
 const MONTHLY_POP_PATTERNS = [
@@ -771,6 +782,7 @@ function validRegionTotal(v) {
 
 // 한 번의 월별 인구 조회(페이지네이션 포함). stdgCd가 null이면 보내지
 // 않는다. numOfRows는 스펙 상한 100, type은 스펙 표기 'JSON'이다.
+// 제공처가 느려 60초 타임아웃(POP_TIMEOUT_MS)을 쓴다.
 async function fetchMonthlyPopItems(yyyymm, lv, stdgCd, deadline) {
   const params = { type: 'JSON', srchFrYm: yyyymm, srchToYm: yyyymm, lv, regSeCd: '1', numOfRows: '100', pageNo: '1' };
   if (stdgCd) params.stdgCd = stdgCd;
@@ -780,8 +792,14 @@ async function fetchMonthlyPopItems(yyyymm, lv, stdgCd, deadline) {
   let page = 1;
   while (true) {
     if (Date.now() > deadline) throw new Error(`시군구 월별 인구(${yyyymm}, lv=${lv}): 수집 시간 제한 초과`);
-    const res = await fetchJson(MONTHLY_POP_URL, { ...params, pageNo: String(page) }, label);
-    if (totalCount === null) totalCount = res.totalCount;
+    const res = await fetchJson(MONTHLY_POP_URL, { ...params, pageNo: String(page) }, label, POP_TIMEOUT_MS);
+    if (totalCount === null) {
+      totalCount = res.totalCount;
+      // 구/시도 범위 조회인데 전국 단위 행 수가 오면 stdgCd가 무시된 것이다.
+      if (totalCount !== null && totalCount > MONTHLY_POP_SUSPICIOUS_TOTAL) {
+        throw new Error(`시군구 월별 인구(${yyyymm}, lv=${lv}, stdgCd=${stdgCd || '없음'}): 전체 행 수 ${totalCount} — stdgCd 무시 의심`);
+      }
+    }
     items.push(...res.items);
     if (!res.items.length) break;
     if (totalCount !== null && items.length >= totalCount) break;
@@ -820,17 +838,29 @@ async function monthlyPopTotalForRegion(yyyymm, region, pattern, cache, deadline
 
 // 화성시를 기준으로 패턴을 프로브한다. 검증(합계가 합리적 범위)을
 // 통과한 첫 패턴을 그 월의 패턴으로 채택한다.
-async function probeMonthlyPopPattern(yyyymm, deadline) {
+// ⚠️ run #11 교훈: 타임아웃이 나면 프로브 전체를 중단하지 않는다.
+// 시간 초과한 패턴은 slowPatterns에 기록해 다음 월 프로브에서 건너뛰고,
+// 다른 패턴을 계속 시도한다. 한 번의 느린 호출이 전체 월 탐색을
+// 죽이지 않게 하기 위해서다.
+async function probeMonthlyPopPattern(yyyymm, deadline, slowPatterns = new Set()) {
   const probe = DETECTOR_REGIONS[0]; // 화성시
   const cache = new Map();
   const errors = [];
   for (const pattern of MONTHLY_POP_PATTERNS) {
+    if (slowPatterns.has(pattern.id)) {
+      errors.push(`${pattern.id}: 건너뜀(이전 월에서 시간 초과)`);
+      continue;
+    }
     try {
       const total = await monthlyPopTotalForRegion(yyyymm, probe, pattern, cache, deadline);
       if (!validRegionTotal(total)) throw new Error(`검증 실패: ${probe.name} 합계 ${total}이 합리적 범위를 벗어남`);
-      return { pattern, cache };
+      // 프로브에서 이미 받은 화성시 합계도 함께 돌려준다 — 지역 조회에서
+      // 같은 느린 lv3 호출을 반복하지 않기 위해서다 (run #11의 lv3은
+      // 20초를 넘겼고, 프로브+지역 조회가 같은 호출을 두 번 하면
+      // 180초 상한을 금방 먹는다).
+      return { pattern, cache, probeTotal: total, probeRegion: probe.name };
     } catch (e) {
-      if (isTimeoutError(e)) throw e;
+      if (isTimeoutError(e)) slowPatterns.add(pattern.id);
       errors.push(`${pattern.id}: ${e.message}`);
     }
   }
@@ -838,20 +868,34 @@ async function probeMonthlyPopPattern(yyyymm, deadline) {
 }
 
 // 채택된 패턴이 한 지역에서 실패하면 나머지 패턴을 순서대로 시도한다.
-async function monthlyPopTotalWithFallback(yyyymm, region, pattern, cache, deadline) {
+// 시간 초과한 패턴은 slowPatterns에 기록하고 남은 시도에서 건드리지 않는다.
+async function monthlyPopTotalWithFallback(yyyymm, region, pattern, cache, deadline, slowPatterns = new Set()) {
   const tries = [pattern, ...MONTHLY_POP_PATTERNS.filter((p) => p.id !== pattern.id)];
   let lastErr = null;
   for (const p of tries) {
+    if (slowPatterns.has(p.id)) continue;
     try {
       const v = await monthlyPopTotalForRegion(yyyymm, region, p, cache, deadline);
       if (!validRegionTotal(v)) throw new Error(`검증 실패: ${region.name} 합계 ${v}`);
       return { value: v, patternId: p.id };
     } catch (e) {
       lastErr = e;
-      if (isTimeoutError(e)) throw e;
+      if (isTimeoutError(e)) slowPatterns.add(p.id);
     }
   }
   throw lastErr || new Error(`시군구 월별 인구(${yyyymm}): ${region.name} 조회 실패`);
+}
+
+// 프로브 에러 문구를 detector.json에 남길 짧은 요약으로 줄인다.
+// 반복되는 라벨(월·lv·stdgCd)을 지우고 패턴별 첫 140자만 남긴다.
+// run #10/#11에서는 마지막 에러만 남아 앞선 월·패턴의 실패 원인을
+// 알 수 없었기 때문에, 이제는 월별 요약을 전부 에러 문구에 담는다.
+function shortPopSummary(text, maxLen = 600) {
+  let s = String(text || '');
+  s = s.replace(/시군구 월별 인구 \d{6}\([^)]*\): /g, '');
+  s = s.replace(/시군구 월별 인구\([^)]*\): /g, '');
+  s = s.replace(/\s+/g, ' ').trim();
+  return s.length > maxLen ? s.slice(0, maxLen) + '…' : s;
 }
 
 // 시군구 월별 인구 수집: 최신 월을 전월부터 최대 4개월 거슬러
@@ -859,35 +903,45 @@ async function monthlyPopTotalWithFallback(yyyymm, region, pattern, cache, deadl
 // 202611이 최신 월일 가능성이 크다). 각 후보 월마다 같은 월의 1년
 // 전도 조회해 전년 동월 대비 증감률을 구한다. 단월 조회라 3개월
 // 범위 제한에 걸리지 않는다.
+// ⚠️ run #11 교훈: 한 월의 프로브에서 타임아웃이 나도 월 탐색을
+// 중단하지 않고 다음 월로 넘어간다. 시간 초과 패턴은 slowPatterns에
+// 기록해 이후 월에서 다시 시도하지 않는다. 모든 월이 실패하면
+// 월별 프로브 요약(패턴별 결과)을 전부 에러 문구에 담아, 다음
+// 실패 때 detector.json만으로 원인을 알 수 있게 한다.
 async function collectMonthlyPopulation() {
-  const deadline = Date.now() + 180000;
+  const deadline = Date.now() + MONTHLY_POP_DEADLINE_MS;
   const startYm = prevMonth().yyyymm;
-  let lastErr = null;
+  const slowPatterns = new Set();
+  const monthSummaries = [];
   for (let back = 0; back < 4; back++) {
     const ym = ymShift(startYm, -back);
     try {
-      const { pattern, cache } = await probeMonthlyPopPattern(ym, deadline);
+      const { pattern, cache, probeTotal, probeRegion } = await probeMonthlyPopPattern(ym, deadline, slowPatterns);
       const prevYm = ymShift(ym, -12);
-      const byRegion = {};
-      for (const r of DETECTOR_REGIONS) {
-        const cur = await monthlyPopTotalWithFallback(ym, r, pattern, cache, deadline);
+      // 지역별 조회는 병렬로 한다. 제공처가 느릴 때(프로브 lv3 25초+)
+      // 순차 조회는 12개 지역×전월·당월 호출이 180초 상한을 넘기기
+      // 때문이다. 프로브 지역(화성시)의 당월 값은 프로브 결과를 재사용한다.
+      const entries = await Promise.all(DETECTOR_REGIONS.map(async (r) => {
+        const cur = (r.name === probeRegion)
+          ? { value: probeTotal, patternId: pattern.id }
+          : await monthlyPopTotalWithFallback(ym, r, pattern, cache, deadline, slowPatterns);
         let prev = null;
-        try { prev = await monthlyPopTotalWithFallback(prevYm, r, pattern, cache, deadline); } catch (_) { prev = null; }
+        try { prev = await monthlyPopTotalWithFallback(prevYm, r, pattern, cache, deadline, slowPatterns); } catch (_) { prev = null; }
         const value = cur.value;
         const prevValue = prev ? prev.value : null;
         const trendPct = (value !== null && prevValue) ? +(((value - prevValue) / prevValue) * 100).toFixed(2) : null;
-        byRegion[r.name] = { value, prevValue, trendPct, month: ym, prevMonth: prevYm, pattern: cur.patternId };
-      }
+        return [r.name, { value, prevValue, trendPct, month: ym, prevMonth: prevYm, pattern: cur.patternId }];
+      }));
+      const byRegion = Object.fromEntries(entries);
       const okCount = Object.values(byRegion).filter((v) => validRegionTotal(v.value)).length;
       if (okCount < 10) throw new Error(`시군구 월별 인구(${ym}, ${pattern.id}): 12개 지역 중 ${okCount}개만 유효한 합계`);
       return { month: ym, prevMonth: prevYm, lv: pattern.lv, pattern: pattern.id, byRegion };
     } catch (e) {
-      lastErr = e;
-      if (isTimeoutError(e)) break;
+      monthSummaries.push(`${ym}: ${shortPopSummary(e.message)}`);
     }
     await sleep(300);
   }
-  throw lastErr || new Error('시군구 월별 인구: 유효한 월을 찾지 못함');
+  throw new Error(`시군구 월별 인구: 유효한 월 없음 — ${monthSummaries.join(' || ')}`);
 }
 function scoreLogScale(n, refMax) {
   if (n === null || n === undefined) return null;
@@ -1230,7 +1284,7 @@ async function collectDetector() {
     file: 'detector.json', project: 'detector', projectName: '사라지는 동네 탐지기',
     source: 'data.go.kr 주민등록인구(시군구 월별)·상가·아파트 실거래가 + 학교알리미 공시정보',
     period: { aptMonth: yyyymm, populationMonth: monthlyPop ? monthlyPop.month : null, populationPrevMonth: monthlyPop ? monthlyPop.prevMonth : null, populationLv: monthlyPop ? monthlyPop.lv : null, populationPattern: monthlyPop ? monthlyPop.pattern : null },
-    note: '인구 신호는 시군구 월별 실측이다: 행정안전부_법정동별 성/연령별 주민등록 인구수(1741000/stdgSexdAgePpltn/selectStdgSexdAgePpltn — 카탈로그 contentUrl에는 오퍼레이션명이 빠져 있어 bare 경로로는 게이트웨이 400/12 "서비스 없음"이 났다. 2026-12-11 더미 키 프로브로 확인하고 경로를 고쳤다, lv=2 시군구 단위, 단월 조회, 등록구분 전체, stdgCd 필수·numOfRows≤100 — 공식 상세 스펙 확인)에서 최신 월과 1년 전 동월의 시군구 합계를 구해 전년 동월 대비 증감률로 점수를 낸다. stdgCd 해석이 스펙에 명시돼 있지 않아 lv6-단일/ lv2-구/ lv2-전국/ lv2-시도/ lv3-구 5가지 패턴을 화성시 기준으로 프로브해 검증된 첫 패턴을 쓴다(채택 패턴은 period.populationPattern). 월별 API가 실패하면 구 연보 시도 추이(level:"real-sido")로 폴백하고, 그것도 안 되면 이전 실행의 추이를 level:"stale"로 재사용하고 출처 시점을 표기한다(추이를 지어내지 않는다). 상가 신호는 시청 기준 반경 3km 내 상가 수, 집값 신호는 전월 실거래 건수(로그 스케일), 학교 신호는 학교 수(로그 스케일, 학교알리미 공식 시도시군구코드표 기준 — 강원 51/전북 52 특별자치도 코드 적용)다. 학교 신호는 SCHOOL_INFO_KEY 시크릿이 등록돼야 실제 데이터가 된다.',
+    note: '인구 신호는 시군구 월별 실측이다: 행정안전부_법정동별 성/연령별 주민등록 인구수(1741000/stdgSexdAgePpltn/selectStdgSexdAgePpltn — 카탈로그 contentUrl에는 오퍼레이션명이 빠져 있어 bare 경로로는 게이트웨이 400/12 "서비스 없음"이 났다. 2026-12-11 더미 키 프로브로 확인하고 경로를 고쳤다, lv=2 시군구 단위, 단월 조회, 등록구분 전체, stdgCd 필수·numOfRows≤100 — 공식 상세 스펙 확인)에서 최신 월과 1년 전 동월의 시군구 합계를 구해 전년 동월 대비 증감률로 점수를 낸다. stdgCd 해석이 스펙에 명시돼 있지 않아 lv6-단일/ lv2-구/ lv2-전국/ lv2-시도/ lv3-구 5가지 패턴을 화성시 기준으로 프로브해 검증된 첫 패턴을 쓴다(채택 패턴은 period.populationPattern). run #11(2026-12-11)에서 lv=3이 20초 타임아웃으로 월 탐색 전체가 중단돼, 인구 조회 전용 타임아웃을 60초로 늘리고 시간 초과 패턴은 이후 월에서 건너뛰며, 실패 시 월별 프로브 요약(패턴별 결과)을 에러 문구에 전부 담는다. 월별 API가 실패하면 구 연보 시도 추이(level:"real-sido")로 폴백하고, 그것도 안 되면 이전 실행의 추이를 level:"stale"로 재사용하고 출처 시점을 표기한다(추이를 지어내지 않는다). 상가 신호는 시청 기준 반경 3km 내 상가 수, 집값 신호는 전월 실거래 건수(로그 스케일), 학교 신호는 학교 수(로그 스케일, 학교알리미 공식 시도시군구코드표 기준 — 강원 51/전북 52 특별자치도 코드 적용)다. 학교 신호는 SCHOOL_INFO_KEY 시크릿이 등록돼야 실제 데이터가 된다.',
     schoolKeyPresent: Boolean(SCHOOL_KEY),
     averageScore: scored.length ? Math.round(scored.reduce((a, r) => a + r.score, 0) / scored.length) : null,
     regions,
@@ -1286,4 +1340,4 @@ async function main() {
 
 if (require.main === module) main();
 
-module.exports = { scoreWater, scoreSoil, scoreTide, median, parseXmlItems, num, findLatestWaterMonth, scorePopTrend, scoreLogScale, detectorStage, sidoTrend, popRowFields, DETECTOR_REGIONS, fetchSchoolCount, fetchSchoolRegion, collectPopulation, collectDetector, collectMonthlyPopulation, monthlyPopRowFields, aggregateMonthlyPop, matchMonthlyPopToRegions, ymShift, xmlGatewayError, isSchoolSuccessCode, fetchWithTimeout, isTimeoutError, FETCH_TIMEOUT_MS, COLLECTOR_TIMEOUT_MS, MONTHLY_POP_PATTERNS, validRegionTotal, fetchMonthlyPopItems, monthlyPopTotalForRegion, probeMonthlyPopPattern };
+module.exports = { scoreWater, scoreSoil, scoreTide, median, parseXmlItems, num, findLatestWaterMonth, scorePopTrend, scoreLogScale, detectorStage, sidoTrend, popRowFields, DETECTOR_REGIONS, fetchSchoolCount, fetchSchoolRegion, collectPopulation, collectDetector, collectMonthlyPopulation, monthlyPopRowFields, aggregateMonthlyPop, matchMonthlyPopToRegions, ymShift, xmlGatewayError, isSchoolSuccessCode, fetchWithTimeout, isTimeoutError, FETCH_TIMEOUT_MS, COLLECTOR_TIMEOUT_MS, POP_TIMEOUT_MS, MONTHLY_POP_DEADLINE_MS, MONTHLY_POP_PATTERNS, validRegionTotal, fetchMonthlyPopItems, monthlyPopTotalForRegion, probeMonthlyPopPattern, shortPopSummary };
