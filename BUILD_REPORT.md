@@ -66,7 +66,11 @@
 - Follow-up fix: shared links now copy the clean URL (no `.html`, hub shares as `/`) — commit **14ff68154d4ed29124662bc1caa84e7bc15559ae**, deployment **dpl_4ETwT9pPCyJLk18zLi3rJybaPwXw** READY/production, live `app.js` contains `cleanSharePath`. Final live check: `/`, `/detective`, `/forecast`, `/matching`, `/project-pill` all 200; live `data.js` contains all project names; series cards render client-side from `data.js` via `renderSeriesList` (static HTML holds the container).
 - Follow-up push: app.js + BUILD_REPORT.md only.
 
-## Live data — REAL API pipeline built 2026-12-11 09:00 KST (key not yet in GitHub Secrets)
+## Live data — REAL API pipeline built 2026-12-11 09:00 KST, wired live 2026-12-11 11:16 KST
+
+- **푸시 완료 (2026-12-11 11:16 KST):** `scripts/fetch-live-data.js` 커밋 `1497d3cb`, 나머지 10개 파일 커밋 `051c3c4f` (app.js, styles.css, score.html, detector.html, project-water/soil/tidal/building.html, BUILD_REPORT.md). Vercel 자동 배포 확인: 라이브 `app.js`에 `loadLive` 포함, `/`, `/score`, `/detector`, `/project-water` 전부 200. `data/live/index.json`은 아직 404 (워크플로 미실행 — 아래 참조).
+- **⚠️ 남은 블로커 1개 — 워크플로 파일이 아직 저장소에 없음:** `.github/workflows/fetch-live-data.yml`을 API로 만들면 403 `Resource not accessible by integration`이 뜬다. 원인 확인됨: Muse GitHub App 설치 권한에 `workflows`가 없어서 `.github/workflows/` 파일 생성이 거부된다 (일반 파일은 정상 생성됨 — 위 스크립트 커밋이 증거. `push_files`도 워크플로 파일이 포함되자마자 tree 생성 단계에서 403이 났다). **해결:** 브라우저로 github.com에서 직접 파일을 만든다 — Dmin3/datatamjungdan → Add file → Create new file → 경로 `.github/workflows/fetch-live-data.yml` → 로컬 `~/workspace/data-detective-site/.github/workflows/fetch-live-data.yml` 내용을 그대로 붙여넣고 main에 커밋. 이 파일에는 `push` 트리거가 들어 있어서, 파일이 커밋되는 즉시 첫 실제 데이터 수집이 자동 실행된다. GitHub MCP 커넥터에는 workflow-dispatch 도구가 없고, `gh` CLI도 로그인돼 있지 않아서 브라우저 외에는 실행 방법이 없다.
+- **첫 실행 후 확인 순서:** Actions 탭에서 "Fetch live public data" 실행 → `data/live/*.json` 커밋 확인 → 라이브 수돗물 점수가 "실제 데이터 · 업데이트 날짜" 라벨로 바뀌는지 확인. API가 에러를 내면 해당 프로젝트는 예시 유지하고 에러 유형을 여기에 기록한다.
 - **Architecture:** GitHub Actions monthly batch (`.github/workflows/fetch-live-data.yml`, cron `0 3 1 * *` = 매월 1일 KST 정오, + 수동 실행) → `scripts/fetch-live-data.js` (Node 24, 의존성 없음) → `data/live/*.json` 커밋 → Vercel 자동 배포. 사이트(`app.js` `loadLive()`)는 `data/live/index.json`을 먼저 읽고, status가 `live`인 파일만 실제 점수·측정값으로 표시하고 "실제 데이터 · 업데이트 날짜" 라벨을 붙인다. 파일이 없거나 실패하면 기존 예시 그대로 폴백한다 — 가짜를 진짜로 표시하지 않는다.
 - **Key model (verified):** data.go.kr 인증키는 **계정당 1개(Decoding/Encoding 쌍)**로 승인된 모든 API에 공통 사용한다. 시크릿은 `DATA_GO_KR_KEY` 1개만 있으면 된다 (Decoding 키 사용 — 스크립트가 URL 인코딩을 한 번 하므로 Encoding 키를 쓰면 이중 인코딩돼 인증 실패). 키는 어떤 파일·커밋·보고서에도 없다.
 - **✅ 시크릿 등록 완료 (2026-12-11 10:53 KST, 브라우저 확인):** GitHub secret `DATA_GO_KR_KEY`가 Dmin3/datatamjungdan에 생성됨 (Decoding 키, ekdrnzld 계정). 키 값은 어디에도 기록하지 않음. Muse GitHub App도 All repositories + code read/write 확인됨.
@@ -90,7 +94,8 @@
 - **Files added:** `scripts/fetch-live-data.js`, `.github/workflows/fetch-live-data.yml`, `data/live/.gitkeep`, `app.js` live 로딩, `styles.css` `.live-box`, `score.html`·`project-water/soil/tidal/building.html`·`detector.html`에 `data-live-*` 훅.
 
 ## What remains
-1. Live API batch (monthly GitHub Actions → static JSON) — not yet built; scores are examples until then.
+1. **Workflow file (last blocker):** `.github/workflows/fetch-live-data.yml` must be created via github.com web UI (App lacks `workflows` permission) — see "Live data" section above. Once it lands, the first real fetch runs automatically. Until then all scores stay examples (site correctly labels them 예시).
 2. Custom domain — not bought; currently on datatamjungdan.vercel.app.
 3. og:image — no share preview image yet; add a branded image and `og:image` tags if a preview thumbnail is wanted.
 4. Real interactive tools per project (e.g. working pill finder, welfare matcher) — detail pages currently describe the experience with example results; the only working interactive tools are the detector search + calculator.
+5. School Info (`SCHOOL_INFO_KEY` separate secret) and VWorld #10 용도별건물정보 (signup suspended) — not in this batch.
