@@ -1,6 +1,18 @@
 {
-  "updatedAt": "2026-12-11T02:24:25.513Z",
-  "status": "error",
-  "error": "아파트 매매 실거래가: JSON 파싱 실패 (<?xml version=\"1.0\" encoding=\"utf-8\" standalone=\"yes\"?><response><header><resultCode>000</resultCode><resultMsg>OK</resu)",
-  "project": "apt"
+  "updatedAt": "2026-12-11T02:29:16.043Z",
+  "status": "live",
+  "file": "apt.json",
+  "project": "detector",
+  "projectName": "사라지는 동네 탐지기(집값 원본)",
+  "source": "국토교통부_아파트 매매 실거래가 자료 (data.go.kr)",
+  "api": "https://apis.data.go.kr/1613000/RTMSDataSvcAptTrade/getRTMSDataSvcAptTrade",
+  "note": "샘플: 강남구(11680) 전월 거래. 금액 단위는 만원. 지역별 집값 신호는 법정동 코드 목록으로 v2에서 확장.",
+  "period": "202611",
+  "region": "11680",
+  "totalCount": 135,
+  "dealCount": 100,
+  "medianDealAmountManwon": 271500,
+  "averageDealAmountManwon": 285921,
+  "minDealAmountManwon": 17100,
+  "maxDealAmountManwon": 1000000
 }

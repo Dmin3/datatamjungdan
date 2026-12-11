@@ -1,56 +1,56 @@
 {
-  "updatedAt": "2026-12-11T02:24:25.513Z",
+  "updatedAt": "2026-12-11T02:29:16.043Z",
   "source": "data.go.kr",
   "files": {
     "water.json": {
       "status": "live",
       "project": "water",
-      "updatedAt": "2026-12-11T02:24:25.513Z"
+      "updatedAt": "2026-12-11T02:29:16.043Z"
     },
     "algae.json": {
       "status": "live",
       "project": "water",
-      "updatedAt": "2026-12-11T02:24:25.513Z"
+      "updatedAt": "2026-12-11T02:29:16.043Z"
     },
     "tidal.json": {
       "status": "live",
       "project": "tidal",
-      "updatedAt": "2026-12-11T02:24:25.513Z"
+      "updatedAt": "2026-12-11T02:29:16.043Z"
     },
     "soil.json": {
-      "status": "error",
-      "error": "팜맵 토양검정: JSON 파싱 실패 (<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n<response>\n    <header>\n        <resultCode>3</resultCode>\n     )",
-      "updatedAt": "2026-12-11T02:24:25.513Z"
+      "status": "live",
+      "project": "soil",
+      "updatedAt": "2026-12-11T02:29:16.043Z"
     },
     "price.json": {
       "status": "live",
       "project": "cart",
-      "updatedAt": "2026-12-11T02:24:25.513Z"
+      "updatedAt": "2026-12-11T02:29:16.043Z"
     },
     "fire.json": {
       "status": "live",
       "project": "tidal",
-      "updatedAt": "2026-12-11T02:24:25.513Z"
+      "updatedAt": "2026-12-11T02:29:16.043Z"
     },
     "building.json": {
       "status": "live",
       "project": "building",
-      "updatedAt": "2026-12-11T02:24:25.513Z"
+      "updatedAt": "2026-12-11T02:29:16.043Z"
     },
     "population.json": {
       "status": "live",
       "project": "detector",
-      "updatedAt": "2026-12-11T02:24:25.513Z"
+      "updatedAt": "2026-12-11T02:29:16.043Z"
     },
     "commercial.json": {
       "status": "live",
       "project": "detector",
-      "updatedAt": "2026-12-11T02:24:25.513Z"
+      "updatedAt": "2026-12-11T02:29:16.043Z"
     },
     "apt.json": {
-      "status": "error",
-      "error": "아파트 매매 실거래가: JSON 파싱 실패 (<?xml version=\"1.0\" encoding=\"utf-8\" standalone=\"yes\"?><response><header><resultCode>000</resultCode><resultMsg>OK</resu)",
-      "updatedAt": "2026-12-11T02:24:25.513Z"
+      "status": "live",
+      "project": "detector",
+      "updatedAt": "2026-12-11T02:29:16.043Z"
     }
   }
 }

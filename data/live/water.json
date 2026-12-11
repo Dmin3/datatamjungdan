@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-12-11T02:24:25.513Z",
+  "updatedAt": "2026-12-11T02:29:16.043Z",
   "status": "live",
   "file": "water.json",
   "project": "water",
@@ -10,7 +10,8 @@
     "year": 2026,
     "month": 11
   },
-  "averageScore": null,
+  "periodNote": "법정수질 월별 공표 지연 때문에 데이터가 있는 가장 최근 월을 사용한다. 해당 월에도 없는 지역은 no-data로 표기한다.",
+  "averageScore": 100,
   "regions": [
     {
       "name": "화성시",
@@ -20,27 +21,87 @@
     {
       "name": "용인시",
       "province": "경기도",
-      "status": "no-data"
+      "score": 100,
+      "notes": [],
+      "plant": "용인",
+      "sampledDate": "20261103",
+      "measured": {
+        "residualChlorine": 0.93,
+        "turbidity": 0.04,
+        "hardness": 71,
+        "thms": 0.023,
+        "ph": 7.2,
+        "lead": 0,
+        "totalColiform": "불검출"
+      }
     },
     {
       "name": "의정부시",
       "province": "경기도",
-      "status": "no-data"
+      "score": 100,
+      "notes": [],
+      "plant": "가능",
+      "sampledDate": "20261109",
+      "measured": {
+        "residualChlorine": 0.88,
+        "turbidity": 0,
+        "hardness": 33,
+        "thms": 0.005,
+        "ph": 7.8,
+        "lead": 0,
+        "totalColiform": "불검출"
+      }
     },
     {
       "name": "천안시",
       "province": "충청남도",
-      "status": "no-data"
+      "score": 100,
+      "notes": [],
+      "plant": "병천",
+      "sampledDate": "20261104",
+      "measured": {
+        "residualChlorine": 0.65,
+        "turbidity": 0.04,
+        "hardness": 91,
+        "thms": 0.022,
+        "ph": 7.4,
+        "lead": 0,
+        "totalColiform": "불검출"
+      }
     },
     {
       "name": "영주시",
       "province": "경상북도",
-      "status": "no-data"
+      "score": 100,
+      "notes": [],
+      "plant": "가흥",
+      "sampledDate": "20261104",
+      "measured": {
+        "residualChlorine": 1.1,
+        "turbidity": 0.05,
+        "hardness": 106,
+        "thms": 0.027,
+        "ph": 7,
+        "lead": 0,
+        "totalColiform": "불검출"
+      }
     },
     {
       "name": "태백시",
       "province": "강원특별자치도",
-      "status": "no-data"
+      "score": 100,
+      "notes": [],
+      "plant": "당골2",
+      "sampledDate": "20261103",
+      "measured": {
+        "residualChlorine": 0.88,
+        "turbidity": 0.06,
+        "hardness": 31,
+        "thms": 0.022,
+        "ph": 7.5,
+        "lead": 0,
+        "totalColiform": "불검출"
+      }
     }
   ]
 }
