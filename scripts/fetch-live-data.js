@@ -456,33 +456,42 @@ async function collectPopulation() {
   // <totalCount>..</totalCount></head><row><seq/><regi>경기도</regi>
   // <wrttimeid>2024</wrttimeid><population_tot>..</population_tot>
   // <population_man/>..<population_female/>..<houshol/>..</row>..</response>
-  // 형태다. numOfRows를 크게 잡으면 기관 API가 HTTP_ERROR 04를 내는 경우가
-  // 있어 100건씩 페이지네이션하고, 실패한 페이지는 한 번 재시도한다.
+  // 형태다.
+  // ⚠️ 04 원인 규명 (2026-12-11, 공식 스웨거 확인): 이 오퍼레이션의
+  // 파라미터는 ServiceKey·pageNo·numOfRows 딱 3개뿐이다. 우리 요청은
+  // 그 3개만 보내므로 요청 형태 문제는 아니다. 스웨거 응답코드 정의에
+  // 4 = "HTTP 에러"로 돼 있어, 04는 data.go.kr 게이트웨이가 상류 기관
+  // API(data.mois.go.kr) 호출에 실패했을 때 내는 제공처 측 오류다.
+  // 그래서 이번 수정은 (a) 스웨거 기본값인 numOfRows=10으로 페이지 크기를
+  // 줄이고 (큰 페이지가 상류 API를 실패시킬 수 있다), (b) 페이지마다
+  // 최대 3회까지 지수 백오프로 재시도한다. 그래도 안 되면 error로 기록하고
+  // 탐지기는 이전 실행의 추이를 level:"stale"로 재사용한다(아래 참조).
   // 게이트웨이 오류 봉투(cmmMsgHeader)는 fetchXml이 에러로 던지므로,
-  // 여기서 잡히면 population.json은 status:"error"로 기록된다
-  // (봉투를 데이터 행으로 오인해 조용히 빈 추이를 내던 버그 수정).
+  // 여기서 잡히면 population.json은 status:"error"로 기록된다.
   const rows = [];
   let totalCount = null;
   let page = 1;
   while (true) {
-    const params = { pageNo: String(page), numOfRows: '100' };
-    let res;
-    try {
-      res = await fetchXml(
-        `${API_BASE}/1741000/RegistrationPopulationByRegion/getRegistrationPopulationByRegion`,
-        params, '주민등록인구');
-    } catch (e) {
-      // HTTP_ERROR 04 등은 기관 측 일시 실패일 수 있어 한 번만 재시도한다.
-      await sleep(1000);
-      res = await fetchXml(
-        `${API_BASE}/1741000/RegistrationPopulationByRegion/getRegistrationPopulationByRegion`,
-        params, '주민등록인구');
+    const params = { pageNo: String(page), numOfRows: '10' };
+    let res = null;
+    let lastErr = null;
+    for (let attempt = 0; attempt < 3; attempt++) {
+      try {
+        res = await fetchXml(
+          `${API_BASE}/1741000/RegistrationPopulationByRegion/getRegistrationPopulationByRegion`,
+          params, '주민등록인구');
+        break;
+      } catch (e) {
+        lastErr = e;
+        await sleep(1000 * (attempt + 1)); // 1s, 2s, 3s 백오프
+      }
     }
+    if (!res) throw lastErr;
     if (totalCount === null) totalCount = res.totalCount;
     rows.push(...res.items);
     if (!res.items.length) break;
     if (totalCount !== null && rows.length >= totalCount) break;
-    if (page >= 50) break; // 안전장치
+    if (page >= 100) break; // 안전장치 (10건씩 ~300행 가정)
     page++;
     await sleep(300);
   }
@@ -601,25 +610,63 @@ async function collectApt() {
 }
 
 // ---- 탐지기 12개 지역 ----
-// lawdCd: 아파트 실거래가/학교알리미용 5자리 시군구 코드(법정동 기준, 공식 코드표
+// lawdCd: 아파트 실거래가용 5자리 시군구 코드(법정동 기준, 공식 코드표
 // 확인: 용인 41461/41463/41465, 천안 44131/44133, 청주 43111~43114, 그 외 단수).
 // center: 상가 반경 조회용 시청/군청 기준 좌표(위도, 경도 — 공개 시청 위치 기준
 // 근사값, 반경 3km 밀도 대용 신호이므로 v2에서 공식 주소 지오코딩으로 정밀화).
 // sidoMatch: 인구 API 시도명 매칭용 부분 문자열, sidoCode: 학교알리미 시도 코드.
+// ⚠️ 학교알리미 코드는 법정동 코드와 다르다! 공식 코드표
+// (schoolinfo.go.kr 시도시군구코드.xlsx, 2026-12-11 다운로드 확인):
+//  - 강원특별자치도 sido 51 (구 42 폐기), 태백시 51190 (구 42180 폐기)
+//  - 전북특별자치도 sido 52 (구 45 폐기), 군산시 52130 (구 45130 폐기)
+//  - 전남은 '전남광주통합특별시' sido 12로 표기됨(고흥 12740, 신안 12870)
+//    — 단 통합특별시는 아직 법 시행 전이라 구 코드(46/46810·46860)가
+//    현재 API에서 동작하므로, 신 코드를 먼저 시도하고 실패하면 구 코드로
+//    폴백한다. 화성시도 4개 구(41591/41593/41595/41597)로 쪼개졌다고
+//    표기돼 있으나 구 코드 41590이 현재 API에서 동작하므로 폴백으로 둔다.
+// schoolSets: 시도할 (sidoCode, sggCode) 묶음의 우선순위 목록. 한 묶음은
+// 합산할 구 코드들의 집합이다. 묶음 내 코드가 하나라도 성공해 합계가
+// 0보다 크면 그 묶음을 쓰고, 아니면 다음 묶음을 시도한다.
 const DETECTOR_REGIONS = [
-  { name: '화성시', province: '경기도', sidoMatch: ['경기'], sidoCode: '41', lawd: ['41590'], cx: 126.767, cy: 37.199 },
-  { name: '용인시', province: '경기도', sidoMatch: ['경기'], sidoCode: '41', lawd: ['41461', '41463', '41465'], cx: 127.177, cy: 37.241 },
-  { name: '김포시', province: '경기도', sidoMatch: ['경기'], sidoCode: '41', lawd: ['41570'], cx: 126.716, cy: 37.615 },
-  { name: '천안시', province: '충청남도', sidoMatch: ['충청남도'], sidoCode: '44', lawd: ['44131', '44133'], cx: 127.114, cy: 36.815 },
-  { name: '청주시', province: '충청북도', sidoMatch: ['충청북도'], sidoCode: '43', lawd: ['43111', '43112', '43113', '43114'], cx: 127.489, cy: 36.642 },
-  { name: '군산시', province: '전라북도', sidoMatch: ['전라북도', '전북특별자치도'], sidoCode: '45', lawd: ['45130'], cx: 126.737, cy: 35.968 },
-  { name: '영주시', province: '경상북도', sidoMatch: ['경상북도'], sidoCode: '47', lawd: ['47210'], cx: 128.624, cy: 36.806 },
-  { name: '태백시', province: '강원특별자치도', sidoMatch: ['강원'], sidoCode: '42', lawd: ['42180'], cx: 128.986, cy: 37.165 },
-  { name: '고흥군', province: '전라남도', sidoMatch: ['전라남도'], sidoCode: '46', lawd: ['46810'], cx: 127.285, cy: 34.608 },
-  { name: '신안군', province: '전라남도', sidoMatch: ['전라남도'], sidoCode: '46', lawd: ['46860'], cx: 126.385, cy: 34.827 },
-  { name: '울릉군', province: '경상북도', sidoMatch: ['경상북도'], sidoCode: '47', lawd: ['47940'], cx: 130.906, cy: 37.484 },
-  { name: '세종시', province: '세종특별자치시', sidoMatch: ['세종'], sidoCode: '36', lawd: ['36110'], cx: 127.289, cy: 36.480 },
+  { name: '화성시', province: '경기도', sidoMatch: ['경기'], lawd: ['41590'], cx: 126.767, cy: 37.199, schoolSets: [[['41', '41591'], ['41', '41593'], ['41', '41595'], ['41', '41597']], [['41', '41590']]] },
+  { name: '용인시', province: '경기도', sidoMatch: ['경기'], lawd: ['41461', '41463', '41465'], cx: 127.177, cy: 37.241, schoolSets: [[['41', '41461'], ['41', '41463'], ['41', '41465']]] },
+  { name: '김포시', province: '경기도', sidoMatch: ['경기'], lawd: ['41570'], cx: 126.716, cy: 37.615, schoolSets: [[['41', '41570']]] },
+  { name: '천안시', province: '충청남도', sidoMatch: ['충청남도'], lawd: ['44131', '44133'], cx: 127.114, cy: 36.815, schoolSets: [[['44', '44131'], ['44', '44133']]] },
+  { name: '청주시', province: '충청북도', sidoMatch: ['충청북도'], lawd: ['43111', '43112', '43113', '43114'], cx: 127.489, cy: 36.642, schoolSets: [[['43', '43111'], ['43', '43112'], ['43', '43113'], ['43', '43114']]] },
+  { name: '군산시', province: '전라북도', sidoMatch: ['전라북도', '전북특별자치도'], lawd: ['45130'], cx: 126.737, cy: 35.968, schoolSets: [[['52', '52130']], [['45', '45130']]] },
+  { name: '영주시', province: '경상북도', sidoMatch: ['경상북도'], lawd: ['47210'], cx: 128.624, cy: 36.806, schoolSets: [[['47', '47210']]] },
+  { name: '태백시', province: '강원특별자치도', sidoMatch: ['강원'], lawd: ['42180'], cx: 128.986, cy: 37.165, schoolSets: [[['51', '51190']], [['42', '42180']]] },
+  { name: '고흥군', province: '전라남도', sidoMatch: ['전라남도'], lawd: ['46810'], cx: 127.285, cy: 34.608, schoolSets: [[['12', '12740']], [['46', '46810']]] },
+  { name: '신안군', province: '전라남도', sidoMatch: ['전라남도'], lawd: ['46860'], cx: 126.385, cy: 34.827, schoolSets: [[['12', '12870']], [['46', '46860']]] },
+  { name: '울릉군', province: '경상북도', sidoMatch: ['경상북도'], lawd: ['47940'], cx: 130.906, cy: 37.484, schoolSets: [[['47', '47940']]] },
+  { name: '세종시', province: '세종특별자치시', sidoMatch: ['세종'], lawd: ['36110'], cx: 127.289, cy: 36.480, schoolSets: [[['36', '36110']]] },
 ];
+
+// 학교알리미 지역 학교 수: schoolSets의 묶음을 우선순위대로 시도한다.
+// 묶음 내 구 코드별로 fetchSchoolCount를 호출해 성공한 구만 합산하고,
+// 합계가 0보다 크면 그 묶음을 결과로 쓴다. 모든 묶음이 실패하면 에러를
+// 모아 던진다. 사용한 코드 묶음은 codesUsed로 남겨 detector.json에 표기한다.
+async function fetchSchoolRegion(region) {
+  const sets = region.schoolSets || region.lawd.map((cd) => [[region.sidoCode, cd]]);
+  const allErrors = [];
+  for (let si = 0; si < sets.length; si++) {
+    const set = sets[si];
+    let total = 0;
+    let ok = false;
+    const used = [];
+    const errors = [];
+    for (const [sidoCode, sggCode] of set) {
+      try {
+        const one = await fetchSchoolCount(sidoCode, sggCode);
+        if (one.count !== null && one.count > 0) { total += one.count; ok = true; used.push(`${sidoCode}/${sggCode}`); }
+        else if (one.count === 0) { used.push(`${sidoCode}/${sggCode}=0`); }
+      } catch (e) { errors.push(`${sidoCode}/${sggCode}: ${String(e.message).replace(SCHOOL_KEY, '[KEY]')}`); }
+    }
+    if (ok && total > 0) return { count: total, codesUsed: used, setIndex: si, failedInSet: errors };
+    allErrors.push(...errors);
+  }
+  throw new Error(allErrors.join(' | ') || '학교 수 조회 결과 없음');
+}
 
 // 학교알리미: https://www.schoolinfo.go.kr/openApi.do?apiKey=..&apiType=0(학교기본정보)
 // &sidoCode=..&sggCode=.. — JSON {resultCode, resultMsg, list:[...]}.
@@ -701,6 +748,23 @@ async function collectDetector() {
     const pop = await collectPopulation();
     popRows = pop.rows || [];
   } catch (e) { popRows = []; popError = String(e.message).replace(KEY, '[KEY]'); }
+  // 이전 실행의 detector.json에서 시도별 인구 추이를 읽어 둔다.
+  // 이번 인구 API가 실패했을 때만 level:"stale"로 재사용한다.
+  // (지금까지 인구 API가 성공한 적이 없어 현재 저장소에는 재사용할
+  // 추이가 없다 — 이 코드는 다음 성공 이후의 실패를 대비한 것이다.)
+  const stalePop = {};
+  try {
+    const prev = JSON.parse(fs.readFileSync(path.join(OUT_DIR, 'detector.json'), 'utf8'));
+    for (const reg of prev.regions || []) {
+      const sig = reg.signals && reg.signals.population;
+      if (sig && typeof sig.trendPct === 'number') {
+        stalePop[reg.province] = {
+          trendPct: sig.trendPct, latestYear: sig.latestYear, latestPop: sig.value,
+          prevYear: sig.prevYear, prevPop: null, asOf: prev.updatedAt || null,
+        };
+      }
+    }
+  } catch (_) { /* 이전 파일이 없으면 stale 없음 */ }
   const regions = [];
   for (const r of DETECTOR_REGIONS) {
     // 2) 집값: 구별 실거래가 조회 후 합산(중위값은 전 구 거래 합산 기준).
@@ -732,24 +796,31 @@ async function collectDetector() {
         `상가 ${r.name}`);
       com = { count: res.totalCount ?? res.items.length, status: 'live', error: null };
     } catch (e) { com = { count: null, status: 'error', error: String(e.message).replace(KEY, '[KEY]') }; }
-    // 4) 학교: 키가 있을 때만 시도+시군구별 학교 수.
-    // 구가 여러 개인 지역은 구별로 따로 조회해 성공한 구만 합산한다
-    // (한 구의 실패가 지역 전체를 죽이던 버그 수정).
-    let sch = { count: null, status: 'pending', error: null };
+    // 4) 학교: 키가 있을 때만 학교알리미 코드표 기준 학교 수.
+    // schoolSets의 묶음을 우선순위대로 시도한다(강원 51/전북 52 등
+    // 특별자치도 코드 변경, 전남광주통합 12, 화성 4개 구 분할 대응).
+    let sch = { count: null, status: 'pending', error: null, codesUsed: null };
     if (SCHOOL_KEY) {
       try {
-        let total = 0; let ok = false; const errors = [];
-        for (const cd of r.lawd) {
-          try {
-            const one = await fetchSchoolCount(r.sidoCode, cd);
-            if (one.count !== null) { total += one.count; ok = true; }
-          } catch (e) { errors.push(`${cd}: ${String(e.message).replace(SCHOOL_KEY, '[KEY]')}`); }
-        }
-        sch = ok ? { count: total, status: 'live', error: null } : { count: null, status: 'error', error: errors.join(' | ') || '학교 수 조회 결과 없음' };
-      } catch (e) { sch = { count: null, status: 'error', error: String(e.message).replace(SCHOOL_KEY, '[KEY]') }; }
+        const res = await fetchSchoolRegion(r);
+        sch = { count: res.count, status: 'live', error: res.failedInSet.length ? `일부 코드 실패(무시됨): ${res.failedInSet.join(' | ')}` : null, codesUsed: res.codesUsed };
+      } catch (e) { sch = { count: null, status: 'error', error: String(e.message).replace(SCHOOL_KEY, '[KEY]'), codesUsed: null }; }
     }
     // 인구 신호: 시도 추이 (시·군·구 단위 인구 API는 존재하지 않음 — 대용 신호로 명시).
-    const trend = sidoTrend(popRows, r.sidoMatch);
+    // 이번 실행에서 인구 API가 실패하면, 이전에 커밋된 detector.json에
+    // 남아 있는 시도 추이를 level:"stale"로 재사용한다(추이를 지어내지
+    // 않고, 출처 실행 시점을 함께 표기한다). 이전 파일에도 추이가 없으면
+    // (지금까지 인구 API가 단 한 번도 성공한 적이 없어서 현재가 그 경우다)
+    // 인구 신호는 error로 남는다.
+    let trend = sidoTrend(popRows, r.sidoMatch);
+    let popLevel = trend.trendPct !== null ? 'real-sido' : (popError ? 'error' : 'missing');
+    let staleAsOf = null;
+    if (trend.trendPct === null && stalePop[r.province]) {
+      const st = stalePop[r.province];
+      trend = { latestYear: st.latestYear, latestPop: st.latestPop, prevYear: st.prevYear, prevPop: st.prevPop, trendPct: st.trendPct };
+      popLevel = 'stale';
+      staleAsOf = st.asOf;
+    }
     const popScore = scorePopTrend(trend.trendPct);
     const schoolScore = sch.count !== null ? scoreLogScale(sch.count, 150) : null;
     const comScore = com.count !== null ? scoreLogScale(com.count, 10000) : null;
@@ -763,8 +834,8 @@ async function collectDetector() {
     regions.push({
       name: r.name, province: r.province, lawdCodes: r.lawd, score, stage: detectorStage(score),
       signals: {
-        population: { score: popScore, value: trend.latestPop, trendPct: trend.trendPct, latestYear: trend.latestYear, prevYear: trend.prevYear, error: popError, source: '행정안전부 통계연보 지역별 주민등록인구(시도 단위 연말 인구)', level: trend.trendPct !== null ? 'real-sido' : (popError ? 'error' : 'missing') },
-        school: { score: schoolScore, count: sch.count, status: sch.status, error: sch.error, source: '학교알리미 공시정보(학교기본정보)', level: sch.status === 'live' ? 'real' : sch.status },
+        population: { score: popScore, value: trend.latestPop, trendPct: trend.trendPct, latestYear: trend.latestYear, prevYear: trend.prevYear, error: popError, staleAsOf, source: '행정안전부 통계연보 지역별 주민등록인구(시도 단위 연말 인구)', level: popLevel },
+        school: { score: schoolScore, count: sch.count, status: sch.status, error: sch.error, codesUsed: sch.codesUsed, source: '학교알리미 공시정보(학교기본정보)', level: sch.status === 'live' ? 'real' : sch.status },
         commercial: { score: comScore, count: com.count, radiusM: 3000, center: { cx: r.cx, cy: r.cy }, status: com.status, error: com.error, source: '소상공인시장진흥공단 상가(상권)정보(반경 조회)', level: com.status === 'live' ? 'real' : 'error' },
         apt: { score: aptScore, medianManwon: apt.medianManwon, dealCount: apt.dealCount, period: yyyymm, status: apt.status, error: apt.error, source: '국토교통부 아파트 매매 실거래가', level: apt.status === 'live' ? 'real' : 'error' },
       },
@@ -776,7 +847,7 @@ async function collectDetector() {
     file: 'detector.json', project: 'detector', projectName: '사라지는 동네 탐지기',
     source: 'data.go.kr 주민등록인구·상가·아파트 실거래가 + 학교알리미 공시정보',
     period: { aptMonth: yyyymm },
-    note: '인구 신호는 시도 단위 연말 인구의 전년 대비 증감률(대용)이다. 시·군·구 월별 인구를 주는 승인 API는 없다. 상가 신호는 시청 기준 반경 3km 내 상가 수, 집값 신호는 전월 실거래 건수(로그 스케일), 학교 신호는 학교 수(로그 스케일)다. 학교 신호는 SCHOOL_INFO_KEY 시크릿이 등록돼야 실제 데이터가 된다.',
+    note: '인구 신호는 시도 단위 연말 인구의 전년 대비 증감률(대용)이다. 시·군·구 월별 인구를 주는 승인 API는 없다. 인구 API가 실패한 실행에서는 이전 실행의 시도 추이를 level:"stale"로 재사용하고 출처 시점을 표기한다(이전 성공 기록이 없으면 인구 신호는 error). 상가 신호는 시청 기준 반경 3km 내 상가 수, 집값 신호는 전월 실거래 건수(로그 스케일), 학교 신호는 학교 수(로그 스케일, 학교알리미 공식 시도시군구코드표 기준 — 강원 51/전북 52 특별자치도 코드 적용)다. 학교 신호는 SCHOOL_INFO_KEY 시크릿이 등록돼야 실제 데이터가 된다.',
     schoolKeyPresent: Boolean(SCHOOL_KEY),
     averageScore: scored.length ? Math.round(scored.reduce((a, r) => a + r.score, 0) / scored.length) : null,
     regions,
@@ -824,4 +895,4 @@ async function main() {
 
 if (require.main === module) main();
 
-module.exports = { scoreWater, scoreSoil, scoreTide, median, parseXmlItems, num, findLatestWaterMonth, scorePopTrend, scoreLogScale, detectorStage, sidoTrend, popRowFields, DETECTOR_REGIONS, fetchSchoolCount, collectPopulation, collectDetector, xmlGatewayError, isSchoolSuccessCode };
+module.exports = { scoreWater, scoreSoil, scoreTide, median, parseXmlItems, num, findLatestWaterMonth, scorePopTrend, scoreLogScale, detectorStage, sidoTrend, popRowFields, DETECTOR_REGIONS, fetchSchoolCount, fetchSchoolRegion, collectPopulation, collectDetector, xmlGatewayError, isSchoolSuccessCode };
