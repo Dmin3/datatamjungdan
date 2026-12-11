@@ -27,6 +27,7 @@ jobs:
       - name: Fetch live data from data.go.kr
         env:
           DATA_GO_KR_KEY: ${{ secrets.DATA_GO_KR_KEY }}
+          SCHOOL_INFO_KEY: ${{ secrets.SCHOOL_INFO_KEY }}
         run: node scripts/fetch-live-data.js
       - name: Commit live data if changed
         if: always()
