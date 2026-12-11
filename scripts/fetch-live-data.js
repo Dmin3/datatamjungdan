@@ -24,7 +24,45 @@ const SCHOOL_KEY = process.env.SCHOOL_INFO_KEY || '';
 const SCHOOL_BASE = process.env.SCHOOLINFO_API_BASE || 'https://www.schoolinfo.go.kr';
 const OUT_DIR = path.join(__dirname, '..', 'data', 'live');
 
+// ---- 타임아웃 (2026-12-11, run #7 행(hang) 대응) ----
+// run #7(2026-12-11 13:37 KST, 커밋 b1b2501)이 25분 넘게 In progress로
+// 멈췄다. 로그는 "OK apt.json (detector)" 이후 20분 넘게 진척이 없었고,
+// 스크립트에 fetch 타임아웃이 없어 응답 없는 호출에 영원히 걸려 있었다.
+// 그래서 모든 HTTP 요청에 20초 타임아웃을 건다. 타임아웃은 그 수집기
+// 하나만 error로 만들고, 다른 수집기는 계속 돈다. 재시도는 최대 1회
+// (초기 1회 + 재시도 1회), 백오프는 1초로 고정한다 — 한 신호가
+// 재시도·백오프로 수 분을 먹는 일을 막기 위해서다. 여기에 더해
+// 수집기 하나당 5분 상한(Promise.race)을 main()에서 걸어, 어떤
+// 수집기든 5분을 넘기면 error로 기록하고 다음 수집기로 넘어간다.
+const FETCH_TIMEOUT_MS = 20000;
+const COLLECTOR_TIMEOUT_MS = 5 * 60 * 1000;
+const MAX_FETCH_ATTEMPTS = 2; // 초기 1회 + 재시도 1회
+const RETRY_BACKOFF_MS = 1000;
+
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+function isTimeoutError(e) {
+  return Boolean(e && (e.name === 'AbortError' || /요청 시간 초과/.test(String(e.message || ''))));
+}
+
+// 모든 fetch는 이 함수를 통한다. 20초 안에 응답이 없으면 AbortController로
+// 끊고, 타임아웃임을 알 수 있는 에러를 던진다.
+async function fetchWithTimeout(url, options = {}) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
+  try {
+    return await fetch(url, { ...options, signal: controller.signal });
+  } catch (e) {
+    if (e && e.name === 'AbortError') {
+      const err = new Error(`요청 시간 초과 (${FETCH_TIMEOUT_MS / 1000}초)`);
+      err.name = 'TimeoutError';
+      throw err;
+    }
+    throw e;
+  } finally {
+    clearTimeout(timer);
+  }
+}
 
 // ---- tiny XML helpers (data.go.kr 응답은 <item>들의 평면 목록이다) ----
 // 일부 API는 <item>이 아닌 태그로 반복 레코드를 돌려주거나, 태그에 속성이
@@ -105,7 +143,13 @@ function isSchoolSuccessCode(code) {
 async function fetchText(url, params, label) {
   const qs = new URLSearchParams({ serviceKey: KEY, ...params });
   const full = `${url}?${qs.toString()}`;
-  const res = await fetch(full, { headers: { Accept: '*/*' } });
+  let res;
+  try {
+    res = await fetchWithTimeout(full, { headers: { Accept: '*/*' } });
+  } catch (e) {
+    if (isTimeoutError(e)) throw new Error(`${label}: 요청 시간 초과 (${FETCH_TIMEOUT_MS / 1000}초)`);
+    throw e;
+  }
   const text = await res.text();
   if (!res.ok) throw new Error(`${label}: HTTP ${res.status}`);
   return text;
@@ -239,7 +283,11 @@ async function findLatestWaterMonth() {
   // 문서 샘플 지역(의정부시)으로 최근 8개월을 거슬러 올라가며 데이터가 있는
   // 가장 최근 월을 찾는다. 없으면 전월을 그대로 쓴다(전 지역 no-data로 기록).
   const now = new Date();
+  // 탐색 상한 90초: 월마다 최대 20초 타임아웃이라 8개월을 다
+  // 시도하면 160초까지 갈 수 있어, 90초가 지나면 전월로 폴백한다.
+  const searchDeadline = Date.now() + 90000;
   for (let back = 1; back <= 8; back++) {
+    if (Date.now() > searchDeadline) break;
     const d = new Date(now.getFullYear(), now.getMonth() - back, 1);
     const year = d.getFullYear(), month = d.getMonth() + 1;
     try {
@@ -341,10 +389,14 @@ async function collectSoil() {
     { x: '962619', y: '1859606', label: '팜맵 문서 샘플 좌표 2' },
   ];
   let farm = null, farmAttempt = null;
+  // 탐색 상한 120초: 좌표 2곳 × 연도 6개 = 최대 12회 호출이라
+  // 타임아웃이 겹치면 수 분이 걸릴 수 있다.
+  const soilDeadline = Date.now() + 120000;
   outer:
   for (const c of coords) {
     const years = [null, nowYear - 1, nowYear - 2, nowYear - 3, nowYear - 4, nowYear - 5];
     for (const y of years) {
+      if (Date.now() > soilDeadline) break outer;
       await sleep(300);
       const params = { type: 'xml', positionX: c.x, positionY: c.y, numOfRows: '10', pageNo: '1' };
       if (y) params.year = String(y);
@@ -471,11 +523,15 @@ async function collectPopulation() {
   const rows = [];
   let totalCount = null;
   let page = 1;
+  // 전체 수집 상한 180초: 페이지마다 최대 2회 시도(20초 타임아웃)라
+  // 페이지가 많아져도 이 수집기가 수 분을 먹지 않는다.
+  const popDeadline = Date.now() + 180000;
   while (true) {
+    if (Date.now() > popDeadline) throw new Error('주민등록인구: 수집 시간 제한(180초) 초과');
     const params = { pageNo: String(page), numOfRows: '10' };
     let res = null;
     let lastErr = null;
-    for (let attempt = 0; attempt < 3; attempt++) {
+    for (let attempt = 0; attempt < MAX_FETCH_ATTEMPTS; attempt++) {
       try {
         res = await fetchXml(
           `${API_BASE}/1741000/RegistrationPopulationByRegion/getRegistrationPopulationByRegion`,
@@ -483,7 +539,8 @@ async function collectPopulation() {
         break;
       } catch (e) {
         lastErr = e;
-        await sleep(1000 * (attempt + 1)); // 1s, 2s, 3s 백오프
+        if (isTimeoutError(e)) break; // 타임아웃은 재시도해도 같은 결과일 가능성이 크다
+        if (attempt + 1 < MAX_FETCH_ATTEMPTS) await sleep(RETRY_BACKOFF_MS);
       }
     }
     if (!res) throw lastErr;
@@ -491,7 +548,7 @@ async function collectPopulation() {
     rows.push(...res.items);
     if (!res.items.length) break;
     if (totalCount !== null && rows.length >= totalCount) break;
-    if (page >= 100) break; // 안전장치 (10건씩 ~300행 가정)
+    if (page >= 50) break; // 안전장치 (10건씩 ~300행 가정)
     page++;
     await sleep(300);
   }
@@ -649,6 +706,9 @@ const DETECTOR_REGIONS = [
 async function fetchSchoolRegion(region) {
   const sets = region.schoolSets || region.lawd.map((cd) => [[region.sidoCode, cd]]);
   const allErrors = [];
+  // 한 지역 학교 조회 상한 90초: 묶음·구 코드가 많아도 이 지역에서
+  // 수 분을 먹지 않는다.
+  const regionDeadline = Date.now() + 90000;
   for (let si = 0; si < sets.length; si++) {
     const set = sets[si];
     let total = 0;
@@ -656,6 +716,7 @@ async function fetchSchoolRegion(region) {
     const used = [];
     const errors = [];
     for (const [sidoCode, sggCode] of set) {
+      if (Date.now() > regionDeadline) throw new Error(`학교알리미: ${region.name} 조회 시간 제한(90초) 초과`);
       try {
         const one = await fetchSchoolCount(sidoCode, sggCode);
         if (one.count !== null && one.count > 0) { total += one.count; ok = true; used.push(`${sidoCode}/${sggCode}`); }
@@ -683,7 +744,13 @@ async function fetchSchoolCount(sidoCode, sggCode) {
     const params = { apiKey: SCHOOL_KEY, apiType: '0', sidoCode, sggCode };
     if (kind) params.schulKndCode = kind;
     const url = `${base}?${new URLSearchParams(params).toString()}`;
-    const res = await fetch(url, { headers: { Accept: '*/*' } });
+    let res;
+    try {
+      res = await fetchWithTimeout(url, { headers: { Accept: '*/*' } });
+    } catch (e) {
+      if (isTimeoutError(e)) throw new Error(`학교알리미: 요청 시간 초과 (${FETCH_TIMEOUT_MS / 1000}초)`);
+      throw e;
+    }
     const text = await res.text();
     if (!res.ok) throw new Error(`학교알리미: HTTP ${res.status}`);
     const trimmed = text.trimStart();
@@ -711,15 +778,21 @@ async function fetchSchoolCount(sidoCode, sggCode) {
     throw new Error(`학교알리미: 응답 파싱 실패 (${String(text).slice(0, 80)})`);
   };
   // 1차: 학교급 미지정(전체) 조회. 실패하면 한 번 재시도한 뒤
-  // 초·중·고·특수·그외별로 나눠 합산한다.
+  // 초·중·고·특수·그외별로 나눠 합산한다. 단, 타임아웃은 재시도·
+  // 학교급별 폴백을 하지 않고 바로 던진다 — 응답 없는 서버에
+  // 같은 호출을 5번 더 거는 것이 run #7의 행(hang) 원인 중 하나다.
   let lastError = null;
-  for (let attempt = 0; attempt < 2; attempt++) {
+  for (let attempt = 0; attempt < MAX_FETCH_ATTEMPTS; attempt++) {
     try {
       const count = await callOnce(null);
       if (count > 0) return { count, byKind: null };
       lastError = new Error('학교알리미: 전체 조회 결과가 비어 있음');
       break; // 빈 결과는 재시도보다 학교급별 조회가 낫다
-    } catch (e) { lastError = e; await sleep(500); }
+    } catch (e) {
+      lastError = e;
+      if (isTimeoutError(e)) throw e;
+      if (attempt + 1 < MAX_FETCH_ATTEMPTS) await sleep(RETRY_BACKOFF_MS);
+    }
   }
   const byKind = {};
   let total = 0;
@@ -730,7 +803,10 @@ async function fetchSchoolCount(sidoCode, sggCode) {
       byKind[kind] = c;
       total += c;
       okKinds++;
-    } catch (e) { lastError = e; }
+    } catch (e) {
+      lastError = e;
+      if (isTimeoutError(e)) break; // 타임아웃이면 남은 학교급 호출 중단
+    }
   }
   if (okKinds > 0 && total > 0) return { count: total, byKind };
   throw lastError || new Error('학교알리미: 학교 수 조회 실패');
@@ -872,7 +948,15 @@ async function main() {
   for (const collect of COLLECTORS) {
     const label = collect.name;
     try {
-      const data = await collect();
+      // 수집기당 5분 상한: 어떤 수집기든 5분을 넘기면 error로 기록하고
+      // 다음 수집기로 넘어간다. run #7처럼 워크플로 전체가 멈추는 일을
+      // 막는 마지막 안전장치다 (개별 요청 20초 타임아웃과 별개).
+      const data = await Promise.race([
+        collect(),
+        new Promise((_, reject) => setTimeout(
+          () => reject(new Error(`${label}: 수집 시간 제한(5분) 초과`)),
+          COLLECTOR_TIMEOUT_MS)),
+      ]);
       const out = { updatedAt, status: 'live', ...data };
       fs.writeFileSync(path.join(OUT_DIR, data.file), JSON.stringify(out, null, 2) + '\n');
       manifest.files[data.file] = { status: 'live', project: data.project, updatedAt };
@@ -895,4 +979,4 @@ async function main() {
 
 if (require.main === module) main();
 
-module.exports = { scoreWater, scoreSoil, scoreTide, median, parseXmlItems, num, findLatestWaterMonth, scorePopTrend, scoreLogScale, detectorStage, sidoTrend, popRowFields, DETECTOR_REGIONS, fetchSchoolCount, fetchSchoolRegion, collectPopulation, collectDetector, xmlGatewayError, isSchoolSuccessCode };
+module.exports = { scoreWater, scoreSoil, scoreTide, median, parseXmlItems, num, findLatestWaterMonth, scorePopTrend, scoreLogScale, detectorStage, sidoTrend, popRowFields, DETECTOR_REGIONS, fetchSchoolCount, fetchSchoolRegion, collectPopulation, collectDetector, xmlGatewayError, isSchoolSuccessCode, fetchWithTimeout, isTimeoutError, FETCH_TIMEOUT_MS, COLLECTOR_TIMEOUT_MS };

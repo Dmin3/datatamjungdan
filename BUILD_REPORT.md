@@ -144,8 +144,20 @@
 - **Mock 검증 (실제 응답 형태 그대로 재현, /tmp 목 서버, 목 데이터 삭제됨):** ① 인구 04 한 번 후 성공 → 재시도로 경기도 +2.19% 추이 계산, level real-sido. ② 학교: 군산 52/52130=19 live, 태백 51/51190=12 live, 화성 신 4개 구 합산 195(구 코드 41590 미호출 확인), 고흥 12/12740 fail → 46/46810 폴백 29, 용인 201 유지. ③ 인구 전면 장애 + 이전 detector.json 있음 → level stale, staleAsOf 기록, 추이 동일. ④ 인구 장애 + 이전 파일 없음 → level error, trendPct null(지어내지 않음), 나머지 3개 신호로 점수 계산. 전부 통과.
 - **아직 라이브 아님:** 수정본을 main에 푸시한 뒤 GitHub Actions → "Fetch live public data" → Run workflow 수동 실행이 필요하다. 실행 성공 후 확인할 것: `detector.json`에서 군산·태백 학교 count가 실제 값인지, 화성 학교 수가 195 근처인지(신 구 코드 합산), 인구 trendPct가 들어왔는지(04가 재시도로 뚫렸는지) 또는 stale/error인지.
 
+## Timeout fix — run #7 행(hang) 대응 (2026-12-11 14:05 KST, 수정본 푸시 완료, 재실행 대기)
+
+- **운영 증거:** 워크플로 run #7(2026-12-11 13:37 KST, 커밋 b1b2501)이 25분 넘게 In progress로 멈췄다. 이전 실행은 32초~2분 13초에 끝났다. 로그는 water/algae/tidal/soil/price/fire/building/commercial/apt OK, population FAIL(HTTP_ERROR 04)까지 나온 뒤 "OK apt.json (detector)" 이후 20분 넘게 진척이 없었다. `data/live/detector.json`은 갱신되지 않았다(updatedAt 2026-12-11T03:49:40Z 그대로). 스크립트에 fetch 타임아웃이 없고 워크플로에도 시간 제한이 없어, 응답 없는 호출에 영원히 걸려 있었다. run #7은 별도로 취소 중이다.
+- **수정 (`scripts/fetch-live-data.js`):**
+  - 모든 HTTP 요청에 20초 타임아웃(`AbortController` 경유 `fetchWithTimeout()`, 상수 `FETCH_TIMEOUT_MS`)을 걸었다. 적용 범위: data.go.kr 전 호출(`fetchText` 경유)과 학교알리미 직접 호출(`fetchSchoolCount`의 `callOnce`) 전부. 타임아웃은 해당 수집기 하나만 `요청 시간 초과 (20초)` error로 만들고, 다른 수집기는 계속 돈다.
+  - 재시도 상한: 인구 페이지 재시도를 3회(지수 백오프 1s·2s·3s)에서 최대 1회(백오프 1초 고정)로 줄였다. 타임아웃 에러는 재시도하지 않는다 — 응답 없는 서버에 같은 호출을 반복하는 것이 행의 원인 중 하나였다.
+  - 학교 폴백 단축: 학교알리미 전체 조회가 타임아웃이면 학교급별(02~06) 폴백을 하지 않고 바로 던진다. 학교급별 조회 중 타임아웃이 나면 남은 학교급 호출을 중단한다. 지역별 학교 조회에는 90초 상한(`fetchSchoolRegion`)을 걸었다.
+  - 탐색 상한: 수돗물 공표월 탐색 90초, 토양 좌표·연도 탐색 120초, 인구 전체 수집 180초, 인구 페이지 상한 50페이지.
+  - 수집기당 5분 상한: `main()`에서 각 수집기를 `Promise.race`로 5분 안에 끝내도록 했다. 5분을 넘기면 해당 파일만 error로 기록하고 다음 수집기로 넘어간다.
+- **Mock 검증 (2026-12-11 14:05 KST, /tmp 목 서버, 실제 키 미사용, 목 데이터 없음):** ① 응답 없는 엔드포인트 → 20.0초에 타임아웃 에러. ② 25초 뒤 응답하는 느린 엔드포인트 → 20.0초에 타임아웃 에러. ③ 정상 엔드포인트 → 즉시 성공. ④ 응답 없는 data.go.kr 목에 `collectPopulation` → 20.0초에 `주민등록인구: 요청 시간 초과 (20초)` 에러로 종료(무한 행 없음). ⑤ 응답 없는 schoolinfo 목에 `fetchSchoolCount` → 20.3초에 타임아웃 에러로 종료(학교급 폴백을 타지 않음 — 폴백을 탔으면 120초 이상 걸렸을 것이다). `node --check` 통과.
+- **아직 라이브 아님:** 수정본을 main에 푸시한 뒤 GitHub Actions → "Fetch live public data" → Run workflow 수동 실행이 필요하다. 실행 성공 후 `data/live/detector.json`의 updatedAt이 갱신되고 군산·태백 학교 count가 들어왔는지 확인해야 한다. 인구 API 04는 제공처 측 문제라 타임아웃 수정과 별개로 계속 error일 수 있다.
+
 ## What remains
-1. **Live-data fix not yet live (2026-12-11 11:25):** 수정된 `scripts/fetch-live-data.js`를 main에 푸시한 뒤, GitHub Actions → "Fetch live public data" → Run workflow (workflow_dispatch)로 수동 실행해야 한다. 워크플로는 스크립트 변경에 자동 실행되지 않는다. 실행 성공 후 `data/live/*.json`이 고쳐졌는지 확인해야 수정이 라이브로 확인된다. (워크플로 파일 자체는 2026-12-11 브라우저로 생성돼 첫 실행 #1 성공함.)
+1. **Live-data fix not yet live (2026-12-11 14:05):** 수정된 `scripts/fetch-live-data.js`(타임아웃 수정 포함)를 main에 푸시한 뒤, GitHub Actions → "Fetch live public data" → Run workflow (workflow_dispatch)로 수동 실행해야 한다. run #7은 타임아웃이 없어 25분 넘게 멈춰 취소 중이다. 워크플로는 스크립트 변경에 자동 실행되지 않는다. 실행 성공 후 `data/live/*.json`이 고쳐졌는지 확인해야 수정이 라이브로 확인된다. (워크플로 파일 자체는 2026-12-11 브라우저로 생성돼 첫 실행 #1 성공함.)
 2. Custom domain — not bought; currently on datatamjungdan.vercel.app.
 3. og:image — no share preview image yet; add a branded image and `og:image` tags if a preview thumbnail is wanted.
 4. Real interactive tools per project (e.g. working pill finder, welfare matcher) — detail pages currently describe the experience with example results; the only working interactive tools are the detector search + calculator.
