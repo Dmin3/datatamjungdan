@@ -93,8 +93,22 @@
 - **Verification done (2026-12-11):** `node --check` 통과. 키 없이 실행 → 종료 코드 2, 파일 미생성 확인. 점수 함수 단위 테스트 (깨끗한 수질 100점, 오염 샘플 0점, 토양/조차/중위수) 통과. XML 파서 버그 1건 발견·수정 (`<item>` 태그 자체를 필드로 읽음). 로컬 목 data.go.kr 서버로 10개 수집기 전수 실행 → exit 0, `waterLive=true`, 11개 JSON 생성 확인 후 **목 데이터는 전부 삭제** (실제 데이터로 오인되지 않게). DOM 심으로 `loadLive()` 검증 7/7 PASS (카드 점수·게이지·라벨, 히어로 점수, live-box 내용). 로컬 서빙: 전 페이지 200, `data/live/index.json` 404 시 예시 폴백 확인.
 - **Files added:** `scripts/fetch-live-data.js`, `.github/workflows/fetch-live-data.yml`, `data/live/.gitkeep`, `app.js` live 로딩, `styles.css` `.live-box`, `score.html`·`project-water/soil/tidal/building.html`·`detector.html`에 `data-live-*` 훅.
 
+## Live-data batch fix — 2026-12-11 11:25 KST (first run analysis + fixes, not yet live)
+- First workflow run (#1, Success, 32s, updatedAt 2026-12-11T02:24:25Z) proved: 8 files status live, 2 error, water live-but-empty.
+  - soil.json error: 팜맵 토양검정이 `type=json`을 줘도 XML을 돌려주고, 데이터 없는 좌표/연도에는 resultCode 3(NODATA)이 왔다. 스크립트는 JSON 파싱을 시도해 실패했다.
+  - apt.json error: 아파트 실거래가 API는 XML 전용인데 스크립트가 JSON 파싱을 시도했다. 응답은 resultCode 000 OK였다.
+  - water.json live but averageScore null, 6개 지역 전부 2026-11 no-data: 전월(11월) 법정수질이 아직 공표되지 않은 공표 지연이 원인으로 보인다(파라미터 BSI/SIGUN은 문서 샘플과 일치).
+- Fixes (scripts/fetch-live-data.js only; workflow file untouched):
+  1. `fetchJson`에 XML 폴백 추가 + resultCode 정규화(`00`/`0`/`000` 모두 정상으로 인정, `03`은 여전히 에러).
+  2. 수돗물: 문서 샘플 지역(의정부시)으로 최근 8개월을 거슬러 데이터가 있는 가장 최근 월을 먼저 찾고, 그 월로 6개 지역을 조회한다. 없는 지역은 no-data로 남긴다.
+  3. 토양: 팜맵을 XML로 조회하고, 연도 미지정 → 2025 → 2024 → … 순으로, 좌표 2곳까지 시도해 데이터가 있는 해를 찾는다. 토양 V2 실패 시 팜맵만으로 점수를 낸다(보조로 격하).
+  4. 아파트: XML로 직접 받아 파싱하고, 거래금액은 `dealAmount`/`거래금액` 둘 다 받는다.
+- Mock 검증 (로컬 목 data.go.kr 서버, 임시 복사본에서만 실행, 목 데이터는 삭제됨): 10개 수집기 전부 OK, exit 0. 수돗물은 11월 빈 응답 → 9월 데이터로 averageScore 100(목 데이터가 깨끗한 값이라 100점, 실제 값 아님), 태백시는 no-data 유지. 토양은 2024년 데이터로 score 100, V2 없음에도 팜맵만으로 성공. 아파트는 XML 2건으로 중위값 105,000만원. 목 테스트 중 `resultCode 000` 거부 버그 1건을 추가로 발견·수정했다.
+- 아직 라이브 미반영: 수정 스크립트를 GitHub main에 푸시해야 한다. 워크플로는 스크립트 변경에 자동 실행되지 않는다(스케줄 월 1회, workflow_dispatch, 또는 워크플로 파일 push 시만 실행). 다음 실행은 GitHub Actions에서 수동 실행(workflow_dispatch)해야 하며, 그 실행이 성공하고 `data/live/*.json`이 고쳐진 뒤에야 수정이 라이브로 확인된다. 그전까지는 "수정 완료"가 아니라 "수정본 푸시 완료, 다음 실행 대기" 상태다.
+- 여전히 샘플 수준인 것: live 파일 중 지역 점수가 있는 것은 수돗물(6개 지역)·토양(샘플 필지 1곳)뿐이고, 나머지는 문서 샘플 지점/필지 1곳 원본이다. 지역 확장은 v2.
+
 ## What remains
-1. **Workflow file (last blocker):** `.github/workflows/fetch-live-data.yml` must be created via github.com web UI (App lacks `workflows` permission) — see "Live data" section above. Once it lands, the first real fetch runs automatically. Until then all scores stay examples (site correctly labels them 예시).
+1. **Live-data fix not yet live (2026-12-11 11:25):** 수정된 `scripts/fetch-live-data.js`를 main에 푸시한 뒤, GitHub Actions → "Fetch live public data" → Run workflow (workflow_dispatch)로 수동 실행해야 한다. 워크플로는 스크립트 변경에 자동 실행되지 않는다. 실행 성공 후 `data/live/*.json`이 고쳐졌는지 확인해야 수정이 라이브로 확인된다. (워크플로 파일 자체는 2026-12-11 브라우저로 생성돼 첫 실행 #1 성공함.)
 2. Custom domain — not bought; currently on datatamjungdan.vercel.app.
 3. og:image — no share preview image yet; add a branded image and `og:image` tags if a preview thumbnail is wanted.
 4. Real interactive tools per project (e.g. working pill finder, welfare matcher) — detail pages currently describe the experience with example results; the only working interactive tools are the detector search + calculator.

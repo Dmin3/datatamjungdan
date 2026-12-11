@@ -60,26 +60,41 @@ async function fetchJson(url, params, label) {
   const text = await fetchText(url, params, label);
   let data;
   try { data = JSON.parse(text); } catch (e) {
+    // 일부 API(XML 전용)는 type=json을 줘도 XML을 돌려준다 — XML로 폴백 파싱한다.
+    if (text.trimStart().startsWith('<')) {
+      const code = xmlResultCode(text);
+      if (code && normCode(code) !== '0') {
+        throw new Error(`${label}: resultCode ${code}`);
+      }
+      return { items: parseXmlItems(text), totalCount: xmlTotalCount(text) };
+    }
     throw new Error(`${label}: JSON 파싱 실패 (${String(text).slice(0, 120)})`);
   }
   const header = data?.response?.header || data?.header || {};
   const code = String(header.resultCode ?? header.resultcode ?? '00');
-  if (code !== '00' && code !== '0') {
+  if (normCode(code) !== '0') {
     throw new Error(`${label}: resultCode ${code} (${header.resultMsg || ''})`);
   }
   const body = data?.response?.body || data?.body || {};
   const items = body.items && typeof body.items === 'object'
-    ? (Array.isArray(body.items.item) ? body.items.item : (body.items.item ? [body.items.item] : []))
-    : (Array.isArray(body.items) ? body.items : []);
+    ? (Array.isArray(body.items.item) ? body.items.item : (body.items.item ? [body.items.item] : (Array.isArray(body.items) ? body.items : [])))
+    : (Array.isArray(body.items) ? body.items : (Array.isArray(body.item) ? body.item : (body.item ? [body.item] : [])));
   return { items, totalCount: body.totalCount ?? items.length };
 }
 async function fetchXml(url, params, label) {
   const text = await fetchText(url, params, label);
   const code = xmlResultCode(text);
-  if (code && code !== '00' && code !== '0') {
+  if (code && normCode(code) !== '0') {
     throw new Error(`${label}: resultCode ${code}`);
   }
   return { items: parseXmlItems(text), totalCount: xmlTotalCount(text) };
+}
+
+// resultCode는 API마다 '00', '0', '000'으로 오므로 앞의 0을 떼고 비교한다.
+// 단, '03' 같은 코드는 '3'이 돼 0이 아니므로 에러로 남는다.
+function normCode(code) {
+  const s = String(code).trim().replace(/^0+/, '');
+  return s === '' ? '0' : s;
 }
 
 const num = (v) => {
@@ -161,8 +176,29 @@ const WATER_TARGETS = [
   { bsi: '강원특별자치도', sigun: '태백시' },
 ];
 
+async function findLatestWaterMonth() {
+  // 법정수질은 월별 공표라 전월 데이터가 아직 없을 수 있다(공표 지연).
+  // 문서 샘플 지역(의정부시)으로 최근 8개월을 거슬러 올라가며 데이터가 있는
+  // 가장 최근 월을 찾는다. 없으면 전월을 그대로 쓴다(전 지역 no-data로 기록).
+  const now = new Date();
+  for (let back = 1; back <= 8; back++) {
+    const d = new Date(now.getFullYear(), now.getMonth() - back, 1);
+    const year = d.getFullYear(), month = d.getMonth() + 1;
+    try {
+      const { items } = await fetchJson(
+        `${API_BASE}/B500001/qltWtrSvc/MonPurification`,
+        { viewType: 'json', year: String(year), month: String(month).padStart(2, '0'), BSI: '경기도', SIGUN: '의정부시', numOfRows: '1', pageNo: '1' },
+        '수돗물 공표월 탐색');
+      if (items.length) return { year, month };
+    } catch (_) { /* 다음 월로 */ }
+    await sleep(300);
+  }
+  const p = prevMonth();
+  return { year: p.year, month: p.month };
+}
+
 async function collectWater() {
-  const { year, month } = prevMonth();
+  const { year, month } = await findLatestWaterMonth();
   const regions = [];
   for (const t of WATER_TARGETS) {
     await sleep(300);
@@ -188,7 +224,9 @@ async function collectWater() {
     file: 'water.json', project: 'water', projectName: '우리동네수돗물점수',
     source: '한국수자원공사_상수도법정수질정보 조회 서비스 (data.go.kr)',
     api: 'https://apis.data.go.kr/B500001/qltWtrSvc/MonPurification',
-    period: { year, month }, averageScore: scored.length ? Math.round(scored.reduce((a, r) => a + r.score, 0) / scored.length) : null,
+    period: { year, month },
+    periodNote: '법정수질 월별 공표 지연 때문에 데이터가 있는 가장 최근 월을 사용한다. 해당 월에도 없는 지역은 no-data로 표기한다.',
+    averageScore: scored.length ? Math.round(scored.reduce((a, r) => a + r.score, 0) / scored.length) : null,
     regions,
   };
 }
@@ -236,24 +274,54 @@ async function collectTide() {
 }
 
 async function collectSoil() {
-  await sleep(300);
-  const farm = await fetchJson(
-    `${API_BASE}/B552895/rest/farmmap/getFarmmapSoilAnalysisService/getCoordinateBasedSoilAnalsInfo`,
-    { type: 'json', positionX: '986405', positionY: '1896178', year: String(new Date().getFullYear()), numOfRows: '10', pageNo: '1' },
-    '팜맵 토양검정');
-  await sleep(300);
-  const v2 = await fetchXml(
-    `${API_BASE}/1390802/SoilEnviron/SoilExam/V2/getSoilExam`,
-    { PNU_CD: '5115034022100750001' },
-    '토양검정 화학성 V2');
+  // 팜맵 토양검정은 XML 전용에 가깝다(type=json을 줘도 XML이 오고,
+  // 데이터가 없는 좌표/연도에는 resultCode 3(NODATA)이 온다).
+  // 문서 샘플 좌표로 연도를 거슬러 올라가며 데이터가 있는 해를 찾는다.
+  const nowYear = new Date().getFullYear();
+  const coords = [
+    { x: '986405', y: '1896178', label: '문서 샘플 좌표' },
+    { x: '962619', y: '1859606', label: '팜맵 문서 샘플 좌표 2' },
+  ];
+  let farm = null, farmAttempt = null;
+  outer:
+  for (const c of coords) {
+    const years = [null, nowYear - 1, nowYear - 2, nowYear - 3, nowYear - 4, nowYear - 5];
+    for (const y of years) {
+      await sleep(300);
+      const params = { type: 'xml', positionX: c.x, positionY: c.y, numOfRows: '10', pageNo: '1' };
+      if (y) params.year = String(y);
+      try {
+        const res = await fetchXml(
+          `${API_BASE}/B552895/rest/farmmap/getFarmmapSoilAnalysisService/getCoordinateBasedSoilAnalsInfo`,
+          params, '팜맵 토양검정');
+        if (res.items.length) { farm = res; farmAttempt = { ...c, year: y || '미지정' }; break outer; }
+      } catch (e) {
+        farmAttempt = { ...c, year: y || '미지정', lastError: String(e.message) };
+        // resultCode 3 = 해당 좌표/연도에 데이터 없음 — 다음 연도/좌표로 계속
+        continue;
+      }
+    }
+  }
+  if (!farm || !farm.items.length) {
+    throw new Error(`팜맵 토양검정: 시도한 좌표/연도에 데이터 없음 (마지막 시도: ${JSON.stringify(farmAttempt)})`);
+  }
+  // 토양검정 V2는 보조다. 실패하거나 빈 결과여도 팜맵만으로 점수를 낸다.
+  let v2 = { items: [] };
+  try {
+    await sleep(300);
+    v2 = await fetchXml(
+      `${API_BASE}/1390802/SoilEnviron/SoilExam/V2/getSoilExam`,
+      { PNU_CD: '5115034022100750001' },
+      '토양검정 화학성 V2');
+  } catch (_) { v2 = { items: [] }; }
   const row = { ...(farm.items[0] || {}), ...(v2.items[0] || {}) };
   const { score, notes } = scoreSoil(row);
   return {
     file: 'soil.json', project: 'soil', projectName: '내땅작물점수',
     source: '농림수산식품교육문화정보원_팜맵기반 토양검정 + 농촌진흥청_토양검정 화학성 V2 (data.go.kr)',
     api: 'https://apis.data.go.kr/B552895/rest/farmmap/getFarmmapSoilAnalysisService/getCoordinateBasedSoilAnalsInfo',
-    note: '샘플 필지(문서 샘플 좌표/지번) 기준 토양 건강도. 지역별 점수는 필지 목록(PNU) 확보 후 v2에서 확장.',
-    sampleParcel: { coordinate: [986405, 1896178], pnu: '5115034022100750001' },
+    note: '샘플 필지(문서 샘플 좌표) 기준 토양 건강도. 데이터가 있는 가장 최근 연도를 사용한다. 지역별 점수는 필지 목록(PNU) 확보 후 v2에서 확장.',
+    sampleParcel: { coordinate: [Number(farmAttempt.x), Number(farmAttempt.y)], year: farmAttempt.year, pnu: '5115034022100750001', soilV2Used: v2.items.length > 0 },
     score, notes,
     measured: {
       ph: num(row.acidity), organicMatter: num(row.ormtCont), availablePhosphate: num(row.vdphdy),
@@ -357,12 +425,14 @@ async function collectCommercial() {
 }
 
 async function collectApt() {
+  // 아파트 실거래가 API는 XML 전용이다(type=json을 줘도 XML이 온다).
+  // XML로 받아 파싱하고, 거래금액 필드는 영문(dealAmount)/한글(거래금액) 둘 다 받는다.
   const { yyyymm } = prevMonth();
-  const { items, totalCount } = await fetchJson(
+  const { items, totalCount } = await fetchXml(
     `${API_BASE}/1613000/RTMSDataSvcAptTrade/getRTMSDataSvcAptTrade`,
     { LAWD_CD: '11680', DEAL_YMD: yyyymm, numOfRows: '100', pageNo: '1' },
     '아파트 매매 실거래가');
-  const amounts = items.map((it) => num(it.dealAmount)).filter((v) => v !== null);
+  const amounts = items.map((it) => num(it.dealAmount ?? it['거래금액'])).filter((v) => v !== null);
   return {
     file: 'apt.json', project: 'detector', projectName: '사라지는 동네 탐지기(집값 원본)',
     source: '국토교통부_아파트 매매 실거래가 자료 (data.go.kr)',
@@ -417,4 +487,4 @@ async function main() {
 
 if (require.main === module) main();
 
-module.exports = { scoreWater, scoreSoil, scoreTide, median, parseXmlItems, num };
+module.exports = { scoreWater, scoreSoil, scoreTide, median, parseXmlItems, num, findLatestWaterMonth };
