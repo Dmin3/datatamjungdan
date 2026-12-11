@@ -20,6 +20,9 @@
 <div class="sec-head"><div><p class="num">01 — Search</p><h2>내 동네, 지금 <em>몇 점?</em></h2><p>아래는 예시 데이터 12개 지역입니다. 실제 데이터 연결 후 전체 167개 시·군·구를 검색할 수 있습니다.</p></div></div>
 <input type="search" id="q" placeholder="시·군·구 이름을 입력하세요 — 예: 화성시, 고흥군">
 <div class="table-wrap"><table style="margin-top:20px"><thead><tr><th>순위</th><th>지역</th><th>점수</th><th>단계</th></tr></thead><tbody id="regions"></tbody></table></div>
+<div class="live-box" data-live-file="population.json"><p class="micro">실제 데이터 — 인구</p><p>주민등록인구 실제 데이터가 아직 연결되지 않았습니다. 월 1회 배치(data/live/population.json)가 실행되면 시도별 실제 인구가 여기에 표시됩니다.</p></div>
+<div class="live-box" data-live-file="apt.json"><p class="micro">실제 데이터 — 집값</p><p>아파트 실거래가 실제 데이터가 아직 연결되지 않았습니다. 월 1회 배치(data/live/apt.json)가 실행되면 강남구 샘플 지역의 실제 거래 중위가가 여기에 표시됩니다.</p></div>
+<div class="live-box" data-live-file="commercial.json"><p class="micro">실제 데이터 — 상가</p><p>상가(상권) 실제 데이터가 아직 연결되지 않았습니다. 월 1회 배치(data/live/commercial.json)가 실행되면 강남역 반경 500m 실제 상가 수가 여기에 표시됩니다.</p></div>
 <div class="note">점수 기준(예시): 75점 이상 양호, 55–74점 보통, 40–54점 주의, 40점 미만 위험. 인구 지수에 학교·상가·집값 신호를 더한 복합 점수입니다.</div>
 </section>
 

@@ -63,8 +63,31 @@
 ## Deploy
 - Expansion push: commit **31aff1c43cab72cf62620528d4fd964dbfc77131** (2026-12-11 00:00 KST, 27 files) — Vercel auto-deploy triggered a new production deployment **dpl_2jyaBMbaYCB7zhhjRGThLyUpaXxV**, state READY, githubCommitSha matches the push.
 - Live verification 2026-12-11 00:00 KST: `/`, `/score`, `/detective`, `/forecast`, `/matching`, `/detector`, `/styles.css`, `/data.js`, `/app.js` all 200; all 18 `/project-<slug>` clean URLs 200 (the `.html` forms return 308 to the clean URL, which is Vercel `cleanUrls` behaviour). Live `/detective` contains 탐정 시리즈 content; live `/project-pill` contains 알약탐정 content and share buttons.
-- Follow-up fix: shared links now copy the clean URL (no `.html`, hub shares as `/`) — commit below.
+- Follow-up fix: shared links now copy the clean URL (no `.html`, hub shares as `/`) — commit **14ff68154d4ed29124662bc1caa84e7bc15559ae**, deployment **dpl_4ETwT9pPCyJLk18zLi3rJybaPwXw** READY/production, live `app.js` contains `cleanSharePath`. Final live check: `/`, `/detective`, `/forecast`, `/matching`, `/project-pill` all 200; live `data.js` contains all project names; series cards render client-side from `data.js` via `renderSeriesList` (static HTML holds the container).
 - Follow-up push: app.js + BUILD_REPORT.md only.
+
+## Live data — REAL API pipeline built 2026-12-11 09:00 KST (key not yet in GitHub Secrets)
+- **Architecture:** GitHub Actions monthly batch (`.github/workflows/fetch-live-data.yml`, cron `0 3 1 * *` = 매월 1일 KST 정오, + 수동 실행) → `scripts/fetch-live-data.js` (Node 24, 의존성 없음) → `data/live/*.json` 커밋 → Vercel 자동 배포. 사이트(`app.js` `loadLive()`)는 `data/live/index.json`을 먼저 읽고, status가 `live`인 파일만 실제 점수·측정값으로 표시하고 "실제 데이터 · 업데이트 날짜" 라벨을 붙인다. 파일이 없거나 실패하면 기존 예시 그대로 폴백한다 — 가짜를 진짜로 표시하지 않는다.
+- **Key model (verified):** data.go.kr 인증키는 **계정당 1개(Decoding/Encoding 쌍)**로 승인된 모든 API에 공통 사용한다. 시크릿은 `DATA_GO_KR_KEY` 1개만 있으면 된다 (Decoding 키 사용 — 스크립트가 URL 인코딩을 한 번 하므로 Encoding 키를 쓰면 이중 인코딩돼 인증 실패). 키는 어떤 파일·커밋·보고서에도 없다.
+- **✅ 시크릿 등록 완료 (2026-12-11 10:53 KST, 브라우저 확인):** GitHub secret `DATA_GO_KR_KEY`가 Dmin3/datatamjungdan에 생성됨 (Decoding 키, ekdrnzld 계정). 키 값은 어디에도 기록하지 않음. Muse GitHub App도 All repositories + code read/write 확인됨.
+- **워크플로 트리거:** `workflow_dispatch` + 월간 cron 외에 이 워크플로 파일 자체의 push 시에도 실행되도록 `push` 트리거를 추가했다. GitHub MCP 커넥터에 workflow-dispatch 도구가 없어서, 첫 실행은 이 파일의 푸시로 트리거한다. 워크플로는 `data/live`만 커밋하므로 자기 자신을 재트리거하지 않는다.
+- **Endpoints verified from data.go.kr official detail pages (2026-12-11):**
+  - 수돗물: `B500001/qltWtrSvc/MonPurification` (viewType=json, year/month/BSI/SIGUN; fields RC·THMS·TU·PH·PB·HR·TC)
+  - 조류경보: `1480523/nieragainstalgae/algaePreMeasure` (XML 전용, ptNoList+wmyrList+wmodList 필수)
+  - 조석(고·저조): `1192136/tideFcstHghLw/GetTideFcstHghLwApiService` (obsCode, reqDate, type=json)
+  - 조위관측: `1192136/dtRecent/GetDTRecentApiService` (obsCode, reqDate, min)
+  - 팜맵 토양: `B552895/rest/farmmap/getFarmmapSoilAnalysisService/getCoordinateBasedSoilAnalsInfo` (positionX/Y, year)
+  - 토양 V2: `1390802/SoilEnviron/SoilExam/V2/getSoilExam` (PNU_CD 필수, XML 전용, 개발 한도 1,000/일)
+  - 도·소매가격: `B552845/perRegion/price` (cond[exmn_ymd::GTE/LTE], cond[sgg_cd::EQ], cond[item_cd::EQ])
+  - 구급통계: `1661000/EmergencyStatisticsService/getTrafficAccidentEmgActStats` (sidoHqOgidNm, rcptYm; 개발 한도 1,000/일)
+  - 건축물대장: `1613000/BldRgstHubService/getBrTitleInfo` (sigunguCd+bjdongCd 필수, _type=json)
+  - 주민등록인구: `1741000/RegistrationPopulationByRegion/getRegistrationPopulationByRegion` (XML, 파라미터는 pageNo/numOfRows만)
+  - 상가: `B553077/api/open/sdsc2/storeListInRadius` (cx/cy/radius, type=json)
+  - 아파트 실거래: `1613000/RTMSDataSvcAptTrade/getRTMSDataSvcAptTrade` (LAWD_CD, DEAL_YMD)
+- **Scoring (public formulas in the script):** 수돗물 100점 감점식 (탁도>0.5 −15, THMs>0.1 −15, 대장균군 검출 −40, 잔류염소 0.1~4.0 밖 −10, pH 5.8~8.5 밖 −10, 납>0.01 −20, 경도>300 −5). 토양 건강도 (pH 5.5~6.5 최적, 유기물, 유효인산). 갯벌 조차 구간별 점수 (≤200cm 85, ≤350cm 70, ≤500cm 55, 초과 40).
+- **Sample scope (v1, honest limits):** 수돗물은 6개 시·군(화성·용인·의정부·천안·영주·태백) 전월 법정수질. 조석/조류/토양/건물/집값/상가/구급은 문서 샘플 코드 1곳 기준 원본 + 점수 (지점·필지·법정동 코드 목록 확보 후 v2에서 지역 확장). 주민등록인구 API는 **시도 단위 연말 인구**라 탐지기 시·군·구 점수에는 직접 못 쓰고 원본만 저장한다. 학교알리미는 data.go.kr 키가 아니라 schoolinfo.go.kr 별도 키라 이번 배치에 포함하지 않았다 — 나중에 `SCHOOL_INFO_KEY` 시크릿으로 추가해야 한다. 용도별건물정보(#10)는 VWorld 가입 중단으로 여전히 불가.
+- **Verification done (2026-12-11):** `node --check` 통과. 키 없이 실행 → 종료 코드 2, 파일 미생성 확인. 점수 함수 단위 테스트 (깨끗한 수질 100점, 오염 샘플 0점, 토양/조차/중위수) 통과. XML 파서 버그 1건 발견·수정 (`<item>` 태그 자체를 필드로 읽음). 로컬 목 data.go.kr 서버로 10개 수집기 전수 실행 → exit 0, `waterLive=true`, 11개 JSON 생성 확인 후 **목 데이터는 전부 삭제** (실제 데이터로 오인되지 않게). DOM 심으로 `loadLive()` 검증 7/7 PASS (카드 점수·게이지·라벨, 히어로 점수, live-box 내용). 로컬 서빙: 전 페이지 200, `data/live/index.json` 404 시 예시 폴백 확인.
+- **Files added:** `scripts/fetch-live-data.js`, `.github/workflows/fetch-live-data.yml`, `data/live/.gitkeep`, `app.js` live 로딩, `styles.css` `.live-box`, `score.html`·`project-water/soil/tidal/building.html`·`detector.html`에 `data-live-*` 훅.
 
 ## What remains
 1. Live API batch (monthly GitHub Actions → static JSON) — not yet built; scores are examples until then.
