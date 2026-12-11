@@ -608,6 +608,179 @@ function scorePopTrend(pct) {
   }
   return null;
 }
+// ---- 시군구 월별 인구 (신규 API, 2026-12-11 승인) ----
+// 행정안전부_법정동별(행정동 통반단위) 성/연령별 주민등록 인구수
+// (개발계정, 자동승인, 만료 2028-12-11, 승인 총 13건).
+// 베이스 URL은 공식 카탈로그 JSON
+// (https://www.data.go.kr/catalog/15108074/openapi.json)에서 확인:
+// https://apis.data.go.kr/1741000/stdgSexdAgePpltn
+// 파라미터(공식 상세 페이지 + wikidocs 정리): type=json,
+// srchFrYm/srchToYm(조회시작/종료년월 YYYYMM, 최대 3개월 범위 —
+// 우리는 단월로 조회한다), lv(조회결과구분), regSeCd(등록구분, 1=전체).
+// ⚠️ lv 값의 의미는 공식 문서에 "광역시도 단…"까지만 노출돼 있어
+// 시군구 단위가 2라는 것을 단정할 수 없다. 그래서 lv=2를 1순위로
+// 시도하되, 응답 행의 형태를 검증한다(12개 지역 중 10개 이상이
+// 매칭되고 합계가 합리적 범위 안에 들어야 유효). 검증에 실패하면
+// lv=3을 한 번 시도하고, 그래도 안 되면 구 연보 시도 추이로
+// 폴백한다. 잘못된 lv가 조용히 잘못된 숫자를 만드는 일은 없도록,
+// 검증 실패는 에러로 던진다.
+const MONTHLY_POP_URL = `${API_BASE}/1741000/stdgSexdAgePpltn`;
+const MONTHLY_POP_LV_TRIES = ['2', '3'];
+
+function ymShift(yyyymm, deltaMonths) {
+  const y = Number(String(yyyymm).slice(0, 4));
+  const m = Number(String(yyyymm).slice(4, 6));
+  const d = new Date(y, m - 1 + deltaMonths, 1);
+  return `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}`;
+}
+
+// 월별 인구 응답 행에서 필드를 찾는다. 응답 필드명이 영문/한글
+// 어느 쪽이어도 잡히도록 정규식으로 매칭한다.
+// (총인구수: totPpltnCo 또는 '총인구수', 행정기관코드: admmCd,
+// 시도명: ctprvnNm/시도명, 시군구명: signguNm/시군구명,
+// 법정동명: stdgNm/법정동명, 통/반: tong/ban 또는 통/반,
+// 통계년월: srchYm/stdrYm/통계년월 등.)
+function monthlyPopRowFields(row) {
+  const keys = Object.keys(row);
+  const find = (...res) => keys.find((k) => res.some((re) => re.test(k)));
+  const codeKey = find(/^admmCd$/i, /행정기관코드/);
+  const codeRaw = codeKey ? String(row[codeKey]).replace(/[^0-9]/g, '') : '';
+  const totalKey = find(/^totPpltnCo$/i, /총인구수/) || find(/^ppltnCo$/i) || find(/^계$/);
+  const monthKey = find(/통계년월|srchYm|stdrYm|기준연월|crtrYm/i);
+  return {
+    sigunguCode: codeRaw.length >= 5 ? codeRaw.slice(0, 5) : null,
+    sigunguName: (() => { const k = find(/^signguNm$/i, /시군구명/); return k ? String(row[k]).trim() : ''; })(),
+    sidoName: (() => { const k = find(/^ctprvnNm$/i, /시도명/); return k ? String(row[k]).trim() : ''; })(),
+    stdgName: (() => { const k = find(/^stdgNm$/i, /법정동명/); return k ? String(row[k]).trim() : ''; })(),
+    tong: (() => { const k = find(/^(tong|통)$/i); return k ? String(row[k]).trim() : ''; })(),
+    ban: (() => { const k = find(/^(ban|반)$/i); return k ? String(row[k]).trim() : ''; })(),
+    total: totalKey ? num(row[totalKey]) : null,
+    month: monthKey ? String(row[monthKey]).replace(/[^0-9]/g, '') : null,
+  };
+}
+
+// 월별 인구 행들을 시군구 코드별로 합산한다. 응답이 법정동/통반
+// 단위 행이면 행들이 지역을 분할하므로 합산하면 시군구 합계가 된다.
+// 단, 집계 행(법정동·통·반이 모두 빈 행)과 상세 행이 섞여 있으면
+// 집계 행만 쓴다 — 둘 다 합산하면 두 배가 되기 때문이다.
+function aggregateMonthlyPop(items) {
+  const groups = new Map();
+  for (const it of items) {
+    const f = monthlyPopRowFields(it);
+    if (f.total === null) continue;
+    const key = f.sigunguCode || (f.sigunguName ? `name:${f.sidoName}/${f.sigunguName}` : null);
+    if (!key) continue;
+    if (!groups.has(key)) groups.set(key, { rows: [], names: new Set() });
+    const g = groups.get(key);
+    g.rows.push(f);
+    if (f.sigunguName) g.names.add(f.sigunguName);
+  }
+  const byCode = new Map();
+  const byName = new Map();
+  for (const [key, g] of groups) {
+    const aggregate = g.rows.filter((f) => !f.stdgName && !f.tong && !f.ban);
+    const use = (aggregate.length === 1 && g.rows.length > 1) ? aggregate : g.rows;
+    const total = use.reduce((a, f) => a + (f.total || 0), 0);
+    const name = [...g.names][0] || '';
+    if (key.startsWith('name:')) { if (name) byName.set(name, total); }
+    else { byCode.set(key, { total, name }); if (name) byName.set(name, total); }
+  }
+  return { byCode, byName };
+}
+
+// 집계 결과를 탐지기 12개 지역에 매칭한다. 구가 있는 시(용인·천안·
+// 청주)는 구 코드 합산이 시 합계가 되고, 나머지는 시·군 코드 1개다.
+// 코드가 없는 행은 시군구명으로 폴백 매칭한다.
+function matchMonthlyPopToRegions(agg) {
+  const out = {};
+  for (const r of DETECTOR_REGIONS) {
+    let total = 0;
+    let found = false;
+    for (const cd of r.lawd) {
+      const hit = agg.byCode.get(cd);
+      if (hit) { total += hit.total; found = true; }
+    }
+    if (!found) {
+      const byName = agg.byName.get(r.name);
+      if (byName !== undefined && byName !== null) { total = byName; found = true; }
+    }
+    out[r.name] = found ? { value: total } : null;
+  }
+  return out;
+}
+
+async function fetchMonthlyPopMonth(yyyymm, deadline) {
+  let lastErr = null;
+  for (const lv of MONTHLY_POP_LV_TRIES) {
+    let page = 1;
+    let totalCount = null;
+    const items = [];
+    try {
+      while (true) {
+        if (Date.now() > deadline) throw new Error(`시군구 월별 인구(${yyyymm}): 수집 시간 제한 초과`);
+        const res = await fetchJson(
+          MONTHLY_POP_URL,
+          { type: 'json', srchFrYm: yyyymm, srchToYm: yyyymm, lv, regSeCd: '1', numOfRows: '1000', pageNo: String(page) },
+          `시군구 월별 인구 ${yyyymm}(lv=${lv})`);
+        if (totalCount === null) totalCount = res.totalCount;
+        items.push(...res.items);
+        if (!res.items.length) break;
+        if (totalCount !== null && items.length >= totalCount) break;
+        if (page >= 25) break;
+        page++;
+        await sleep(300);
+      }
+      if (!items.length) throw new Error(`시군구 월별 인구(${yyyymm}, lv=${lv}): 응답 행 없음`);
+      return { items, totalCount, lv };
+    } catch (e) {
+      lastErr = e;
+      if (isTimeoutError(e)) break; // 타임아웃이면 다른 lv를 시도해도 같은 결과일 가능성이 크다
+      // 다음 lv 시도
+    }
+  }
+  throw lastErr || new Error(`시군구 월별 인구(${yyyymm}): 조회 실패`);
+}
+
+// 시군구 월별 인구 수집: 최신 월을 전월부터 최대 4개월 거슬러
+// 찾는다(공표 지연 대비). 각 후보 월마다 같은 월의 1년 전도 조회해
+// 전년 동월 대비 증감률을 구한다. 단월 조회라 3개월 범위 제한에
+// 걸리지 않는다. 호출량: 후보 월당 최신+1년 전 2회(+페이지네이션).
+async function collectMonthlyPopulation() {
+  const deadline = Date.now() + 180000;
+  const startYm = prevMonth().yyyymm;
+  let lastErr = null;
+  for (let back = 0; back < 4; back++) {
+    const ym = ymShift(startYm, -back);
+    try {
+      const cur = await fetchMonthlyPopMonth(ym, deadline);
+      const agg = aggregateMonthlyPop(cur.items);
+      const matched = matchMonthlyPopToRegions(agg);
+      const okCount = Object.values(matched).filter((v) => v !== null && v.value > 500 && v.value < 2000000).length;
+      if (okCount < 10) throw new Error(`시군구 월별 인구(${ym}, lv=${cur.lv}): 12개 지역 중 ${okCount}개만 매칭됨 — lv/행 형태 확인 필요`);
+      let prevAgg = null;
+      try {
+        const prev = await fetchMonthlyPopMonth(ymShift(ym, -12), deadline);
+        prevAgg = aggregateMonthlyPop(prev.items);
+      } catch (_) { prevAgg = null; }
+      const prevMatched = prevAgg ? matchMonthlyPopToRegions(prevAgg) : null;
+      const byRegion = {};
+      for (const r of DETECTOR_REGIONS) {
+        const m = matched[r.name];
+        const pm = prevMatched ? prevMatched[r.name] : null;
+        const value = m ? m.value : null;
+        const prevValue = pm ? pm.value : null;
+        const trendPct = (value !== null && prevValue) ? +(((value - prevValue) / prevValue) * 100).toFixed(2) : null;
+        byRegion[r.name] = { value, prevValue, trendPct, month: ym, prevMonth: ymShift(ym, -12) };
+      }
+      return { month: ym, prevMonth: ymShift(ym, -12), lv: cur.lv, rowCount: cur.items.length, totalCount: cur.totalCount, byRegion };
+    } catch (e) {
+      lastErr = e;
+      if (isTimeoutError(e)) break;
+    }
+    await sleep(300);
+  }
+  throw lastErr || new Error('시군구 월별 인구: 유효한 월을 찾지 못함');
+}
 // 로그 스케일 0~100점: n=참고 최대값이면 100점 (상가·거래건수·학교 수 같은
 // 지역 간 격차가 큰 절대수에 쓴다 — 절대수가 곧 활력이라는 대용 신호다).
 function scoreLogScale(n, refMax) {
@@ -814,29 +987,37 @@ async function fetchSchoolCount(sidoCode, sggCode) {
 
 async function collectDetector() {
   const { yyyymm } = prevMonth();
-  // 1) 인구: 시도 단위 연말 인구 원본에서 시도별 추이를 구한다.
-  // collectPopulation이 실패하면(예: 기관 API HTTP_ERROR 04) popError에
-  // 남겨 detector.json 인구 신호에 level:"error"로 표기한다 — 이전처럼
-  // 조용히 level:"missing"으로만 남기지 않는다.
-  let popRows = [];
+  // 1) 인구: 시군구 월별 실측(신규 API, stdgSexdAgePpltn)이 1순위.
+  // 실패하면 구 연보 시도 추이로 폴백하고, 그것도 안 되면 이전
+  // 실행의 추이를 level:"stale"로 재사용한다 — 어느 경로든 추이를
+  // 지어내지 않는다. 월별 API가 성공하면 연보 API는 호출하지 않는다
+  // (연보 API는 제공처 04 오류가 계속되고 있어 불필요한 호출을 줄인다).
+  let monthlyPop = null;
   let popError = null;
   try {
-    const pop = await collectPopulation();
-    popRows = pop.rows || [];
-  } catch (e) { popRows = []; popError = String(e.message).replace(KEY, '[KEY]'); }
-  // 이전 실행의 detector.json에서 시도별 인구 추이를 읽어 둔다.
+    monthlyPop = await collectMonthlyPopulation();
+  } catch (e) { popError = String(e.message).replace(KEY, '[KEY]'); }
+  let popRows = [];
+  if (!monthlyPop) {
+    try {
+      const pop = await collectPopulation();
+      popRows = pop.rows || [];
+    } catch (e) { popRows = []; popError = popError ? `${popError} | 연보 폴백 실패: ${String(e.message).replace(KEY, '[KEY]')}` : String(e.message).replace(KEY, '[KEY]'); }
+  }
+  // 이전 실행의 detector.json에서 인구 추이를 읽어 둔다.
   // 이번 인구 API가 실패했을 때만 level:"stale"로 재사용한다.
-  // (지금까지 인구 API가 성공한 적이 없어 현재 저장소에는 재사용할
-  // 추이가 없다 — 이 코드는 다음 성공 이후의 실패를 대비한 것이다.)
+  // 지역 이름 기준으로 저장한다(이전에는 시도 기준이었으나, 월별
+  // 실측은 지역 단위라 시도 키로는 재사용할 수 없기 때문이다).
   const stalePop = {};
   try {
     const prev = JSON.parse(fs.readFileSync(path.join(OUT_DIR, 'detector.json'), 'utf8'));
     for (const reg of prev.regions || []) {
       const sig = reg.signals && reg.signals.population;
-      if (sig && typeof sig.trendPct === 'number') {
-        stalePop[reg.province] = {
+      if (sig && typeof sig.trendPct === 'number' && (sig.level === 'real' || sig.level === 'real-sido')) {
+        stalePop[reg.name] = {
           trendPct: sig.trendPct, latestYear: sig.latestYear, latestPop: sig.value,
           prevYear: sig.prevYear, prevPop: null, asOf: prev.updatedAt || null,
+          month: sig.month || null, prevMonth: sig.prevMonth || null,
         };
       }
     }
@@ -882,20 +1063,40 @@ async function collectDetector() {
         sch = { count: res.count, status: 'live', error: res.failedInSet.length ? `일부 코드 실패(무시됨): ${res.failedInSet.join(' | ')}` : null, codesUsed: res.codesUsed };
       } catch (e) { sch = { count: null, status: 'error', error: String(e.message).replace(SCHOOL_KEY, '[KEY]'), codesUsed: null }; }
     }
-    // 인구 신호: 시도 추이 (시·군·구 단위 인구 API는 존재하지 않음 — 대용 신호로 명시).
-    // 이번 실행에서 인구 API가 실패하면, 이전에 커밋된 detector.json에
-    // 남아 있는 시도 추이를 level:"stale"로 재사용한다(추이를 지어내지
-    // 않고, 출처 실행 시점을 함께 표기한다). 이전 파일에도 추이가 없으면
-    // (지금까지 인구 API가 단 한 번도 성공한 적이 없어서 현재가 그 경우다)
-    // 인구 신호는 error로 남는다.
-    let trend = sidoTrend(popRows, r.sidoMatch);
-    let popLevel = trend.trendPct !== null ? 'real-sido' : (popError ? 'error' : 'missing');
+    // 인구 신호: 1순위 시군구 월별 실측(전년 동월 대비 증감률),
+    // 실패 시 구 연보 시도 추이(대용), 그래도 안 되면 이전 실행 추이
+    // stale 재사용. 어느 경로든 출처·수준(level)을 표기한다.
+    let trend;
+    let popLevel;
+    let popSource = '행정안전부_법정동별(행정동 통반단위) 성/연령별 주민등록 인구수 (data.go.kr, 시군구 월별 실측)';
+    let popMonth = null;
+    let popPrevMonth = null;
     let staleAsOf = null;
-    if (trend.trendPct === null && stalePop[r.province]) {
-      const st = stalePop[r.province];
-      trend = { latestYear: st.latestYear, latestPop: st.latestPop, prevYear: st.prevYear, prevPop: st.prevPop, trendPct: st.trendPct };
-      popLevel = 'stale';
-      staleAsOf = st.asOf;
+    if (monthlyPop) {
+      const mp = monthlyPop.byRegion[r.name];
+      trend = {
+        latestYear: mp ? Number(String(mp.month).slice(0, 4)) : null,
+        latestPop: mp ? mp.value : null,
+        prevYear: mp ? Number(String(mp.prevMonth).slice(0, 4)) : null,
+        prevPop: mp ? mp.prevValue : null,
+        trendPct: mp ? mp.trendPct : null,
+      };
+      popLevel = (mp && mp.value !== null) ? 'real' : 'error';
+      popMonth = monthlyPop.month;
+      popPrevMonth = monthlyPop.prevMonth;
+    } else {
+      trend = sidoTrend(popRows, r.sidoMatch);
+      popLevel = trend.trendPct !== null ? 'real-sido' : (popError ? 'error' : 'missing');
+      popSource = '행정안전부 통계연보 지역별 주민등록인구(시도 단위 연말 인구)';
+      if (trend.trendPct === null && stalePop[r.name]) {
+        const st = stalePop[r.name];
+        trend = { latestYear: st.latestYear, latestPop: st.latestPop, prevYear: st.prevYear, prevPop: st.prevPop, trendPct: st.trendPct };
+        popLevel = 'stale';
+        staleAsOf = st.asOf;
+        popMonth = st.month;
+        popPrevMonth = st.prevMonth;
+        popSource = '이전 실행의 인구 추이 재사용(출처 실행 시점 표기)';
+      }
     }
     const popScore = scorePopTrend(trend.trendPct);
     const schoolScore = sch.count !== null ? scoreLogScale(sch.count, 150) : null;
@@ -910,7 +1111,7 @@ async function collectDetector() {
     regions.push({
       name: r.name, province: r.province, lawdCodes: r.lawd, score, stage: detectorStage(score),
       signals: {
-        population: { score: popScore, value: trend.latestPop, trendPct: trend.trendPct, latestYear: trend.latestYear, prevYear: trend.prevYear, error: popError, staleAsOf, source: '행정안전부 통계연보 지역별 주민등록인구(시도 단위 연말 인구)', level: popLevel },
+        population: { score: popScore, value: trend.latestPop, trendPct: trend.trendPct, latestYear: trend.latestYear, prevYear: trend.prevYear, month: popMonth, prevMonth: popPrevMonth, error: popError, staleAsOf, source: popSource, level: popLevel },
         school: { score: schoolScore, count: sch.count, status: sch.status, error: sch.error, codesUsed: sch.codesUsed, source: '학교알리미 공시정보(학교기본정보)', level: sch.status === 'live' ? 'real' : sch.status },
         commercial: { score: comScore, count: com.count, radiusM: 3000, center: { cx: r.cx, cy: r.cy }, status: com.status, error: com.error, source: '소상공인시장진흥공단 상가(상권)정보(반경 조회)', level: com.status === 'live' ? 'real' : 'error' },
         apt: { score: aptScore, medianManwon: apt.medianManwon, dealCount: apt.dealCount, period: yyyymm, status: apt.status, error: apt.error, source: '국토교통부 아파트 매매 실거래가', level: apt.status === 'live' ? 'real' : 'error' },
@@ -921,9 +1122,9 @@ async function collectDetector() {
   const scored = regions.filter((r) => typeof r.score === 'number');
   return {
     file: 'detector.json', project: 'detector', projectName: '사라지는 동네 탐지기',
-    source: 'data.go.kr 주민등록인구·상가·아파트 실거래가 + 학교알리미 공시정보',
-    period: { aptMonth: yyyymm },
-    note: '인구 신호는 시도 단위 연말 인구의 전년 대비 증감률(대용)이다. 시·군·구 월별 인구를 주는 승인 API는 없다. 인구 API가 실패한 실행에서는 이전 실행의 시도 추이를 level:"stale"로 재사용하고 출처 시점을 표기한다(이전 성공 기록이 없으면 인구 신호는 error). 상가 신호는 시청 기준 반경 3km 내 상가 수, 집값 신호는 전월 실거래 건수(로그 스케일), 학교 신호는 학교 수(로그 스케일, 학교알리미 공식 시도시군구코드표 기준 — 강원 51/전북 52 특별자치도 코드 적용)다. 학교 신호는 SCHOOL_INFO_KEY 시크릿이 등록돼야 실제 데이터가 된다.',
+    source: 'data.go.kr 주민등록인구(시군구 월별)·상가·아파트 실거래가 + 학교알리미 공시정보',
+    period: { aptMonth: yyyymm, populationMonth: monthlyPop ? monthlyPop.month : null, populationPrevMonth: monthlyPop ? monthlyPop.prevMonth : null, populationLv: monthlyPop ? monthlyPop.lv : null },
+    note: '인구 신호는 시군구 월별 실측이다: 행정안전부_법정동별 성/연령별 주민등록 인구수(1741000/stdgSexdAgePpltn, lv 시군구 단위, 단월 조회, 등록구분 전체)에서 최신 월과 1년 전 동월의 시군구 합계를 구해 전년 동월 대비 증감률로 점수를 낸다. 월별 API가 실패하면 구 연보 시도 추이(level:"real-sido")로 폴백하고, 그것도 안 되면 이전 실행의 추이를 level:"stale"로 재사용하고 출처 시점을 표기한다(추이를 지어내지 않는다). 상가 신호는 시청 기준 반경 3km 내 상가 수, 집값 신호는 전월 실거래 건수(로그 스케일), 학교 신호는 학교 수(로그 스케일, 학교알리미 공식 시도시군구코드표 기준 — 강원 51/전북 52 특별자치도 코드 적용)다. 학교 신호는 SCHOOL_INFO_KEY 시크릿이 등록돼야 실제 데이터가 된다.',
     schoolKeyPresent: Boolean(SCHOOL_KEY),
     averageScore: scored.length ? Math.round(scored.reduce((a, r) => a + r.score, 0) / scored.length) : null,
     regions,
@@ -979,4 +1180,4 @@ async function main() {
 
 if (require.main === module) main();
 
-module.exports = { scoreWater, scoreSoil, scoreTide, median, parseXmlItems, num, findLatestWaterMonth, scorePopTrend, scoreLogScale, detectorStage, sidoTrend, popRowFields, DETECTOR_REGIONS, fetchSchoolCount, fetchSchoolRegion, collectPopulation, collectDetector, xmlGatewayError, isSchoolSuccessCode, fetchWithTimeout, isTimeoutError, FETCH_TIMEOUT_MS, COLLECTOR_TIMEOUT_MS };
+module.exports = { scoreWater, scoreSoil, scoreTide, median, parseXmlItems, num, findLatestWaterMonth, scorePopTrend, scoreLogScale, detectorStage, sidoTrend, popRowFields, DETECTOR_REGIONS, fetchSchoolCount, fetchSchoolRegion, collectPopulation, collectDetector, collectMonthlyPopulation, monthlyPopRowFields, aggregateMonthlyPop, matchMonthlyPopToRegions, ymShift, xmlGatewayError, isSchoolSuccessCode, fetchWithTimeout, isTimeoutError, FETCH_TIMEOUT_MS, COLLECTOR_TIMEOUT_MS };
