@@ -244,6 +244,26 @@ function parseJsonEnvelope(data) {
     resultMsg: head.resultMsg || root.resultMsg || '',
   };
 }
+// resultCode 실패도 HTTP 상태·resultMsg·원시응답 첫 500자(키 마스킹)를
+// 함께 남긴다. run #14(2026-12-13)에서 인구 API가 전 월 resultCode 3
+// (NODATA_ERROR)이었는데, 이 경로는 원시응답 캡처를 우회해 detector.json에
+// "resultCode 3"만 남았다 — 제공처가 실제로 무엇을 돌려줬는지(봉투 모양,
+// resultMsg 문구)를 알 수 없어 원인 확정이 또 한 실행 늦어졌다.
+function resultCodeError(label, code, msg, text, httpStatus = 200) {
+  const snippet = rawSnippet(text);
+  const err = new Error(
+    `${label}: resultCode ${code}${msg ? ` (${msg})` : ''}`
+    + ` [HTTP ${httpStatus} 원시응답: ${snippet || '(없음)'}]`);
+  err.httpStatus = httpStatus;
+  err.resultCode = String(code);
+  err.resultMsg = msg || '';
+  err.rawSnippet = snippet;
+  return err;
+}
+function xmlResultMsg(xml) {
+  const m = xml.match(/<resultMsg>([^<]*)<\/resultMsg>/);
+  return m ? m[1].trim() : '';
+}
 async function fetchJson(url, params, label, timeoutMs = FETCH_TIMEOUT_MS) {
   const text = await fetchText(url, params, label, timeoutMs);
   let data;
@@ -251,28 +271,41 @@ async function fetchJson(url, params, label, timeoutMs = FETCH_TIMEOUT_MS) {
     // 일부 API(XML 전용)는 type=json을 줘도 XML을 돌려준다 — XML로 폴백 파싱한다.
     if (text.trimStart().startsWith('<')) {
       const gw = xmlGatewayError(text);
-      if (gw) throw new Error(`${label}: ${gw}`);
+      if (gw) throw new Error(`${label}: ${gw} [HTTP 200 원시응답: ${rawSnippet(text)}]`);
       const code = xmlResultCode(text);
       if (code && normCode(code) !== '0') {
-        throw new Error(`${label}: resultCode ${code}`);
+        throw resultCodeError(label, code, xmlResultMsg(text), text);
       }
       return { items: parseXmlItems(text), totalCount: xmlTotalCount(text), httpStatus: 200, rawSnippet: rawSnippet(text), format: 'xml' };
     }
     throw new Error(`${label}: JSON 파싱 실패 (${rawSnippet(text, 200)})`);
   }
+  // 게이트웨이 오류 봉투는 JSON으로도 온다(2026-12-13 더미 키 프로브:
+  // {"OpenAPI_ServiceResponse":{"cmmMsgHeader":{errMsg,returnReasonCode}}}).
+  // 검사하지 않으면 resultCode 기본값 '00' + 빈 행으로 오인한다.
+  const gwHeader = data && data.OpenAPI_ServiceResponse && data.OpenAPI_ServiceResponse.cmmMsgHeader;
+  if (gwHeader) {
+    const err = new Error(
+      `${label}: ${gwHeader.errMsg || 'GATEWAY_ERROR'} (returnReasonCode ${gwHeader.returnReasonCode || '?'})`
+      + `${gwHeader.returnAuthMsg ? `: ${gwHeader.returnAuthMsg}` : ''}`
+      + ` [HTTP 200 원시응답: ${rawSnippet(text)}]`);
+    err.httpStatus = 200;
+    err.rawSnippet = rawSnippet(text);
+    throw err;
+  }
   const parsed = parseJsonEnvelope(data);
   if (normCode(parsed.resultCode) !== '0') {
-    throw new Error(`${label}: resultCode ${parsed.resultCode} (${parsed.resultMsg || ''})`);
+    throw resultCodeError(label, parsed.resultCode, parsed.resultMsg, text);
   }
   return { items: parsed.items, totalCount: parsed.totalCount, httpStatus: 200, rawSnippet: rawSnippet(text), format: 'json' };
 }
 async function fetchXml(url, params, label) {
   const text = await fetchText(url, params, label);
   const gw = xmlGatewayError(text);
-  if (gw) throw new Error(`${label}: ${gw}`);
+  if (gw) throw new Error(`${label}: ${gw} [HTTP 200 원시응답: ${rawSnippet(text)}]`);
   const code = xmlResultCode(text);
   if (code && normCode(code) !== '0') {
-    throw new Error(`${label}: resultCode ${code}`);
+    throw resultCodeError(label, code, xmlResultMsg(text), text);
   }
   return { items: parseXmlItems(text), totalCount: xmlTotalCount(text), httpStatus: 200, rawSnippet: rawSnippet(text), format: 'xml' };
 }
@@ -761,14 +794,40 @@ const MONTHLY_POP_DEADLINE_MS = Number(process.env.MONTHLY_POP_DEADLINE_MS) || 1
 // 무시하고 전국 단위 행을 돌려주는 것으로 보고 패턴 실패로 처리한다
 // (lv=2 전국은 ~229행, lv=3 화성 읍면동은 수십 행 수준이다).
 const MONTHLY_POP_SUSPICIOUS_TOTAL = 5000;
-// 조회 패턴. scope가 'gu'면 구 코드마다 stdgCd=구코드+'00000'으로 조회,
-// 'sido'면 시도 2자리+'00000000', 'none'이면 stdgCd 없이 전국 조회.
+// ⚠️ run #14 (2026-12-13 22:25 KST, 10m36s, Success, 커밋 03ee3d1):
+// 탐지기는 복원됐으나(평균 75점, 학교·상가·집값 live) 인구는 전 지역
+// error였다. 에러 전문: "시군구 월별 인구: 유효한 월 없음 — 202611:
+// resultCode 3 || 202610: resultCode 3 || 202609: resultCode 3 ||
+// 202608: resultCode 3". resultCode 3은 data.go.kr NODATA_ERROR다 —
+// 요청은 받아들여지는데(경로·키·파라미터 형식 통과) 그 조건의 데이터가
+// 없다는 뜻이다. 전 월·전 패턴이 NODATA면 월 공표 지연이 아니라 조회
+// 조건 자체가 데이터와 안 맞는 것이다. 가장 그럴듯한 원인은 stdgCd다:
+// 스펙 예시는 실제 법정동 코드 1111014000(종로구 사직동)인데, 우리는
+// 시군구 코드에 00000을 붙인 패딩 코드(4159000000)를 보냈다. 이 코드는
+// 행정표준코드표에는 상위 코드로 존재하지만(경기도 화성시), 주민등록
+// 인구 제공처(rdoa.jumin.go.kr)는 읍면동 단위 실제 법정동 코드로만
+// 조회되는 것으로 보인다. stdgCd 없이 보낸 lv2-nationwide도 필수
+// 파라미터 누락이라 같은 NODATA였다. 그래서 이번 수정은 지역마다
+// 공식 코드표(행정표준코드관리시스템 code.go.kr 법정동코드 조회,
+// 2026-12-13 확인)에서 가져온 실제 대표 법정동 코드(popStdg, 구가 있는
+// 시는 구마다 1개)를 stdgCd로 보내는 패턴을 1순위로 둔다.
+// 주의: 2026년 코드 변경이 반영된 코드표 기준이라 화성시는 4개 구
+// (만세 41591·효행 41593·병점 41595·동탄 41597), 군산은 52130(전북
+// 특별자치도), 태백은 51190(강원 특별자치도), 고흥 12740·신안 12870
+// (전남광주통합특별시)이다. 전년 동월 데이터가 구 코드로 남아 있을 수
+// 있어 매칭은 신·구 접두사를 모두 받되 신 코드를 우선하고, 패딩 패턴
+// (lv6-gu)도 폴백으로 남긴다.
+// 조회 패턴. scope가 'real'이면 지역 popStdg(실제 법정동 코드)마다 조회,
+// 'gu'면 구 코드마다 stdgCd=구코드+'00000'(패딩)으로 조회한다.
+// lv=4(통반)는 대표 법정동 하나의 통반만 돌아올 수 있어, 행들의
+// 법정동명이 3종 미만이면 좁은 범위 조회로 보고 패턴 실패 처리한다
+// (동 하나의 인구를 시 전체로 오인하지 않기 위해서다).
 const MONTHLY_POP_PATTERNS = [
+  { id: 'lv6-real', lv: '6', scope: 'real' },
+  { id: 'lv3-real', lv: '3', scope: 'real' },
+  { id: 'lv2-real', lv: '2', scope: 'real' },
+  { id: 'lv4-real', lv: '4', scope: 'real' },
   { id: 'lv6-gu', lv: '6', scope: 'gu' },
-  { id: 'lv2-gu', lv: '2', scope: 'gu' },
-  { id: 'lv2-nationwide', lv: '2', scope: 'none' },
-  { id: 'lv2-sido', lv: '2', scope: 'sido' },
-  { id: 'lv3-gu', lv: '3', scope: 'gu' },
 ];
 
 function ymShift(yyyymm, deltaMonths) {
@@ -829,23 +888,49 @@ function aggregateMonthlyPop(items) {
   return { byCode, byName };
 }
 
+// 지역의 인구 접두사 목록. 신 코드(popStdg 앞 5자리)를 우선하고,
+// 구 코드(lawd)는 전년 동월 데이터가 구 코드로 남아 있을 때를 위한
+// 폴백이다. 화성(41591~41597/41590)·군산(52130/45130)·태백(51190/42180)·
+// 고흥(12740/46810)·신안(12870/46860)처럼 코드가 바뀐 지역이 있다.
+function popPrefixes(region) {
+  const fresh = [...new Set((region.popStdg || []).map((c) => String(c).slice(0, 5)))];
+  const legacy = (region.lawd || []).filter((c) => !fresh.includes(c));
+  return { fresh, legacy, all: [...fresh, ...legacy] };
+}
+
+// 집계 결과에서 한 지역의 합계와, 그 합계가 커버한 접두사를 구한다.
+// 신 접두사 행이 하나라도 있으면 신 접두사만 합산하고(구 접두사 행과
+// 이중 합산 방지), 없을 때만 구 접두사를 합산한다. 코드가 없는 행은
+// 시군구명으로 폴백 매칭한다. covered를 돌려주는 이유: lv=2처럼 한 번의
+// 조회가 여러 구를 한꺼번에 돌려주는 패턴에서, 구마다 조회해 같은
+// 합계를 중복으로 더하지 않기 위해서다.
+function regionTotalFromAgg(agg, region) {
+  const { fresh, legacy } = popPrefixes(region);
+  const sumPrefixes = (prefixes) => {
+    let total = 0;
+    const covered = [];
+    for (const cd of prefixes) {
+      const hit = agg.byCode.get(cd);
+      if (hit) { total += hit.total; covered.push(cd); }
+    }
+    return { total, covered };
+  };
+  const freshHit = sumPrefixes(fresh);
+  if (freshHit.covered.length) return { value: freshHit.total, covered: freshHit.covered };
+  const legacyHit = sumPrefixes(legacy);
+  if (legacyHit.covered.length) return { value: legacyHit.total, covered: legacyHit.covered };
+  const byName = agg.byName.get(region.name);
+  if (byName !== undefined && byName !== null) return { value: byName, covered: [] };
+  return null;
+}
+
 // 집계 결과를 탐지기 12개 지역에 매칭한다. 구가 있는 시(용인·천안·
-// 청주)는 구 코드 합산이 시 합계가 되고, 나머지는 시·군 코드 1개다.
-// 코드가 없는 행은 시군구명으로 폴백 매칭한다.
+// 청주·화성)는 구 코드 합산이 시 합계가 되고, 나머지는 시·군 코드 1개다.
 function matchMonthlyPopToRegions(agg) {
   const out = {};
   for (const r of DETECTOR_REGIONS) {
-    let total = 0;
-    let found = false;
-    for (const cd of r.lawd) {
-      const hit = agg.byCode.get(cd);
-      if (hit) { total += hit.total; found = true; }
-    }
-    if (!found) {
-      const byName = agg.byName.get(r.name);
-      if (byName !== undefined && byName !== null) { total = byName; found = true; }
-    }
-    out[r.name] = found ? { value: total } : null;
+    const hit = regionTotalFromAgg(agg, r);
+    out[r.name] = hit ? { value: hit.value } : null;
   }
   return out;
 }
@@ -883,9 +968,9 @@ async function fetchMonthlyPopItems(yyyymm, lv, stdgCd, deadline, opts = {}) {
     if (format === 'XML') {
       const xmlText = await fetchText(MONTHLY_POP_URL, { ...params, pageNo: String(page) }, label, callTimeoutMs());
       const gw = xmlGatewayError(xmlText);
-      if (gw) throw new Error(`${label}: ${gw}`);
+      if (gw) throw new Error(`${label}: ${gw} [HTTP 200 원시응답: ${rawSnippet(xmlText)}]`);
       const code = xmlResultCode(xmlText);
-      if (code && normCode(code) !== '0') throw new Error(`${label}: resultCode ${code}`);
+      if (code && normCode(code) !== '0') throw resultCodeError(label, code, xmlResultMsg(xmlText), xmlText);
       res = { items: parseXmlItems(xmlText), totalCount: xmlTotalCount(xmlText), httpStatus: 200, rawSnippet: rawSnippet(xmlText), format: 'xml' };
     } else {
       res = await fetchJson(MONTHLY_POP_URL, { ...params, pageNo: String(page) }, label, callTimeoutMs());
@@ -901,7 +986,14 @@ async function fetchMonthlyPopItems(yyyymm, lv, stdgCd, deadline, opts = {}) {
         const xmlText = await fetchText(MONTHLY_POP_URL, { ...params, type: 'XML', pageNo: '1' }, label, callTimeoutMs());
         const gw = xmlGatewayError(xmlText);
         const code = xmlResultCode(xmlText);
-        if (!gw && (!code || normCode(code) === '0')) {
+        if (gw || (code && normCode(code) !== '0')) {
+          // XML 폴백까지 resultCode로 실패하면 그 진단(코드·메시지·원시응답)을
+          // 빈 행 에러에 함께 남긴다 — 조용히 버리지 않는다(run #14).
+          const diag = gw
+            ? `${gw} [HTTP 200 원시응답: ${rawSnippet(xmlText)}]`
+            : `resultCode ${code} (${xmlResultMsg(xmlText)}) [HTTP 200 원시응답: ${rawSnippet(xmlText)}]`;
+          firstRaw = firstRaw ? `${firstRaw} || XML폴백: ${diag}` : diag;
+        } else {
           const xmlItems = parseXmlItems(xmlText);
           if (xmlItems.length) {
             res = { items: xmlItems, totalCount: xmlTotalCount(xmlText), httpStatus: 200, rawSnippet: rawSnippet(xmlText), format: 'xml-fallback' };
@@ -909,7 +1001,10 @@ async function fetchMonthlyPopItems(yyyymm, lv, stdgCd, deadline, opts = {}) {
             firstRaw = rawSnippet(xmlText);
           }
         }
-      } catch (_) { /* XML 폴백 실패는 원래 빈 결과 진단으로 남긴다 */ }
+      } catch (e) {
+        const diag = String(e && e.message ? e.message : e);
+        firstRaw = firstRaw ? `${firstRaw} || XML폴백 실패: ${diag}` : diag;
+      }
     }
     if (totalCount === null) {
       totalCount = res.totalCount;
@@ -941,38 +1036,69 @@ async function fetchMonthlyPopItems(yyyymm, lv, stdgCd, deadline, opts = {}) {
   return { items, totalCount, format: resultFormat };
 }
 
-// 패턴 하나로 한 지역의 월별 인구 합계를 구한다. nationwide 패턴은
-// cache(월별 Map)에 전국 행을 한 번 받아 두고 재사용한다.
+// 패턴 하나로 한 지역의 월별 인구 합계를 구한다.
 // cache에는 채택된 응답 형식(__popFormat)도 기록한다: 프로브가 XML
 // 폴백으로 성공했으면 지역 조회는 JSON 빈 행을 다시 기다리지 않고
-// 처음부터 XML로 간다. XML 폴백 자체는 첫 패턴(lv6-gu)에서만 한다.
+// 처음부터 XML로 간다. XML 폴백 자체는 첫 패턴(lv6-real)에서만 한다.
+// scope 'real'은 지역의 실제 대표 법정동 코드(popStdg, 구마다 1개)를,
+// scope 'gu'는 패딩 코드(시군구 코드+00000)를 stdgCd로 보낸다.
+// 한 번의 조회가 여러 구를 한꺼번에 돌려주는 패턴(lv=2 등)에서는
+// 이미 커버한 접두사를 다시 더하지 않는다 — 구마다 조회해 같은
+// 합계를 중복 합산하는 일을 막기 위해서다.
 async function monthlyPopTotalForRegion(yyyymm, region, pattern, cache, deadline) {
   const knownFormat = cache.get('__popFormat');
   const opts = knownFormat === 'xml-fallback' || knownFormat === 'xml'
     ? { format: 'XML' }
-    : { xmlFallback: pattern.id === 'lv6-gu' };
-  if (pattern.scope === 'none') {
-    const cacheKey = `${yyyymm}:${pattern.id}`;
-    if (!cache.has(cacheKey)) {
-      const fetched = await fetchMonthlyPopItems(yyyymm, pattern.lv, null, deadline, opts);
-      if (fetched.format) cache.set('__popFormat', fetched.format);
-      cache.set(cacheKey, fetched);
-    }
-    const matched = matchMonthlyPopToRegions(aggregateMonthlyPop(cache.get(cacheKey).items));
-    const m = matched[region.name];
-    if (!m || !(m.value > 0)) throw new Error(`시군구 월별 인구(${yyyymm}, ${pattern.id}): ${region.name} 매칭 실패`);
-    return m.value;
-  }
+    : { xmlFallback: pattern.id === 'lv6-real' };
+  const stdgCodes = pattern.scope === 'real'
+    ? (region.popStdg && region.popStdg.length ? region.popStdg : region.lawd.map((cd) => `${cd}00000`))
+    : region.lawd.map((cd) => `${cd}00000`);
+  const { all: allPrefixes } = popPrefixes(region);
+  const covered = new Set();
   let total = 0;
-  for (const cd of region.lawd) {
-    const stdgCd = pattern.scope === 'sido' ? `${cd.slice(0, 2)}00000000` : `${cd}00000`;
-    const r = await fetchMonthlyPopItems(yyyymm, pattern.lv, stdgCd, deadline, opts);
+  let lastError = null;
+  for (const stdgCd of stdgCodes) {
+    // 이미 전 접두사가 커버됐으면 남은 코드 조회는 중복이다.
+    if (allPrefixes.length && allPrefixes.every((p) => covered.has(p))) break;
+    let r;
+    try {
+      r = await fetchMonthlyPopItems(yyyymm, pattern.lv, stdgCd, deadline, opts);
+    } catch (e) {
+      lastError = e;
+      // 구가 여러 개인 지역에서 한 구만 실패하면 나머지로 계속하되,
+      // 하나도 성공하지 못하면 마지막 에러를 그대로 던진다.
+      if (stdgCodes.length > 1 && covered.size > 0) continue;
+      throw e;
+    }
     if (r.format) cache.set('__popFormat', r.format);
-    const matched = matchMonthlyPopToRegions(aggregateMonthlyPop(r.items));
-    const m = matched[region.name];
-    if (!m || !(m.value > 0)) throw new Error(`시군구 월별 인구(${yyyymm}, ${pattern.id}, stdgCd=${stdgCd}): ${region.name} 매칭 실패`);
-    total += m.value;
+    // lv=4(통반) 좁은 범위 가드: 대표 법정동 하나의 통반만 돌아오면
+    // 행들의 법정동명이 1종뿐이다. 그 합계는 동 인구일 뿐 시 전체가
+    // 아니므로 패턴 실패로 처리한다. 울릉군처럼 읍면동이 3개뿐인
+    // 지역도 lv=3에서는 3종이 나오므로 기준은 3종 미만이다.
+    if (pattern.lv === '4') {
+      const names = new Set(r.items.map((it) => monthlyPopRowFields(it).stdgName).filter(Boolean));
+      if (names.size < 3) {
+        throw new Error(`시군구 월별 인구(${yyyymm}, ${pattern.id}, stdgCd=${stdgCd}): 법정동명 ${names.size}종뿐 — 대표 법정동 하나의 통반만 조회된 좁은 범위라 지역 합계로 쓸 수 없음`);
+      }
+    }
+    const hit = regionTotalFromAgg(aggregateMonthlyPop(r.items), region);
+    if (!hit || !(hit.value > 0)) {
+      const err = new Error(`시군구 월별 인구(${yyyymm}, ${pattern.id}, stdgCd=${stdgCd}): ${region.name} 매칭 실패 (행 ${r.items.length}개, 전체 ${r.totalCount ?? '?'})`);
+      lastError = err;
+      if (stdgCodes.length > 1 && covered.size > 0) continue;
+      throw err;
+    }
+    // 이번 응답이 새로 커버한 접두사가 있을 때만 합계를 더한다.
+    // (lv=2 응답이 전 구를 포함하면 첫 조회에서 전부 커버되고,
+    //  이후 구 조회는 위 break로 건너뛴다.)
+    const newCovered = hit.covered.filter((p) => !covered.has(p));
+    if (newCovered.length || !hit.covered.length) {
+      total += hit.value;
+      for (const p of hit.covered) covered.add(p);
+      if (!hit.covered.length) break; // 이름 매칭 합계는 지역 전체로 본다
+    }
   }
+  if (!(total > 0)) throw lastError || new Error(`시군구 월별 인구(${yyyymm}, ${pattern.id}): ${region.name} 합계 없음`);
   return total;
 }
 
@@ -1002,12 +1128,21 @@ async function probeMonthlyPopPattern(yyyymm, deadline, slowPatterns = new Set()
   }));
   const errors = [...skipped];
   let allEmpty = candidates.length > 0;
+  let rawKept = false;
   for (let i = 0; i < settled.length; i++) {
     const s = settled[i];
     if (s.status === 'fulfilled') return s.value;
     if (isTimeoutError(s.reason)) slowPatterns.add(candidates[i].id);
     if (!(s.reason && s.reason.emptyRows)) allEmpty = false;
-    errors.push(`${candidates[i].id}: ${s.reason && s.reason.message}`);
+    // 원시응답(500자)은 첫 실패 패턴 것만 남긴다. 패턴마다 붙이면
+    // 에러 문구가 수천 자로 불어나 detector.json이 비대해진다.
+    // resultCode·resultMsg·HTTP 상태는 모든 패턴에 남는다.
+    let msg = String((s.reason && s.reason.message) || s.reason || '');
+    if (msg.includes('원시응답:')) {
+      if (rawKept) msg = stripRawSnippet(msg);
+      else rawKept = true;
+    }
+    errors.push(`${candidates[i].id}: ${msg}`);
   }
   const err = new Error(`시군구 월별 인구(${yyyymm}): 모든 조회 패턴 실패 — ${errors.join(' | ')}`);
   // 전 패턴이 빈 행이면 그 월 데이터가 진짜 없는 것으로 보고 다음
@@ -1024,7 +1159,11 @@ async function probeMonthlyPopPattern(yyyymm, deadline, slowPatterns = new Set()
 // 패턴이면 다른 지역에서도 같은 모양으로 동작해야 정상이고, 타임아웃
 // 뒤에 또 다른 느린 패턴을 거는 것은 예산만 태운다.
 async function monthlyPopTotalWithFallback(yyyymm, region, pattern, cache, deadline, slowPatterns = new Set()) {
-  const alt = MONTHLY_POP_PATTERNS.find((p) => p.id !== pattern.id && !slowPatterns.has(p.id));
+  // 대안은 scope가 다른 패턴을 우선한다. 실제 법정동 코드(real)로
+  // 실패하면 패딩 코드(gu)를, 그 반대면 실제 코드를 시도해야
+  // 전년 동월 데이터가 구 코드로 남아 있는 경우까지 흡수한다.
+  const alt = MONTHLY_POP_PATTERNS.find((p) => p.id !== pattern.id && p.scope !== pattern.scope && !slowPatterns.has(p.id))
+    || MONTHLY_POP_PATTERNS.find((p) => p.id !== pattern.id && !slowPatterns.has(p.id));
   const tries = alt ? [pattern, alt] : [pattern];
   let lastErr = null;
   for (const p of tries) {
@@ -1041,11 +1180,20 @@ async function monthlyPopTotalWithFallback(yyyymm, region, pattern, cache, deadl
   throw lastErr || new Error(`시군구 월별 인구(${yyyymm}): ${region.name} 조회 실패`);
 }
 
+// 에러 문구 끝의 " [HTTP n 원시응답: …]" 부분을 떼어낸다.
+// 원시응답은 첫 실패 패턴·첫 월에만 남기고 나머지는 코드·메시지만
+// 남겨, 진단 정보는 유지하면서 에러 문구 길이를 통제한다.
+function stripRawSnippet(text) {
+  return String(text || '').replace(/ \[HTTP \d+ 원시응답: [\s\S]*$/, ' [원시응답 생략]');
+}
+
 // 프로브 에러 문구를 detector.json에 남길 짧은 요약으로 줄인다.
-// 반복되는 라벨(월·lv·stdgCd)을 지우고 패턴별 첫 140자만 남긴다.
-// run #10/#11에서는 마지막 에러만 남아 앞선 월·패턴의 실패 원인을
-// 알 수 없었기 때문에, 이제는 월별 요약을 전부 에러 문구에 담는다.
-function shortPopSummary(text, maxLen = 1400) {
+// 반복되는 라벨(월·lv·stdgCd)을 지운다. run #10/#11에서는 마지막
+// 에러만 남아 앞선 월·패턴의 실패 원인을 알 수 없었기 때문에,
+// 이제는 월별 요약을 전부 에러 문구에 담는다. 원시응답 500자가
+// 포함될 수 있어 상한은 2200자로 둔다(run #14: resultCode 경로에서
+// 원시응답이 빠져 "resultCode 3"만 남았던 문제의 재발 방지).
+function shortPopSummary(text, maxLen = 2200) {
   let s = String(text || '');
   s = s.replace(/시군구 월별 인구 \d{6}\([^)]*\): /g, '');
   s = s.replace(/시군구 월별 인구\([^)]*\): /g, '');
@@ -1103,7 +1251,11 @@ async function collectMonthlyPopulation() {
       let summary = shortPopSummary(e.message);
       // 원시응답 진단은 첫 월 것만 남긴다(월마다 500자씩 쌓이면
       // detector.json 에러가 비대해진다). 패턴별 결과는 전부 남는다.
-      if (monthSummaries.length > 0) summary = summary.replace(/ \[HTTP [^\]]*원시응답:[^\]]*\]/g, '');
+      // 원시응답 JSON 안에 ']'가 있어 정규식으로 구간을 자르면 깨지므로,
+      // 패턴 구분자 ' | '로 나눠 각 조각의 원시응답 꼬리를 떼어낸다.
+      if (monthSummaries.length > 0) {
+        summary = summary.split(' | ').map((part) => stripRawSnippet(part)).join(' | ');
+      }
       monthSummaries.push(`${ym}: ${summary}`);
     }
     await sleep(300);
@@ -1184,19 +1336,32 @@ async function collectApt() {
 // schoolSets: 시도할 (sidoCode, sggCode) 묶음의 우선순위 목록. 한 묶음은
 // 합산할 구 코드들의 집합이다. 묶음 내 코드가 하나라도 성공해 합계가
 // 0보다 크면 그 묶음을 쓰고, 아니면 다음 묶음을 시도한다.
+// popStdg: 시군구 월별 인구 API(stdgSexdAgePpltn) stdgCd용 실제 대표
+// 법정동 코드. 행정표준코드관리시스템(code.go.kr) 법정동코드 조회에서
+// 2026-12-13에 지역별로 확인한 첫 읍면동 코드다(구가 있는 시는 구마다
+// 1개): 화성 만세구 새솔동 4159110100·효행구 배양동 4159310100·
+// 병점구 진안동 4159510100·동탄구 능동 4159710100, 용인 처인구 김량장동
+// 4146110100·기흥구 신갈동 4146310100·수지구 풍덕천동 4146510100,
+// 김포 북변동 4157010100, 천안 동남구 대흥동 4413110100·서북구 와촌동
+// 4413310100, 청주 상당구 영동 4311110100·서원구 사직동 4311210100·
+// 흥덕구 운천동 4311310400·청원구 우암동 4311410100, 군산 해망동
+// 5213010100, 영주 영주동 4721010100, 태백 황지동 5119010100,
+// 고흥 고흥읍 1274025000, 신안 지도읍 1287025000, 울릉 울릉읍
+// 4794025000, 세종 반곡동 3611010100. 패딩 코드(시군구+00000)는
+// run #14에서 전 월 resultCode 3(NODATA)이었다.
 const DETECTOR_REGIONS = [
-  { name: '화성시', province: '경기도', sidoMatch: ['경기'], lawd: ['41590'], cx: 126.767, cy: 37.199, schoolSets: [[['41', '41591'], ['41', '41593'], ['41', '41595'], ['41', '41597']], [['41', '41590']]] },
-  { name: '용인시', province: '경기도', sidoMatch: ['경기'], lawd: ['41461', '41463', '41465'], cx: 127.177, cy: 37.241, schoolSets: [[['41', '41461'], ['41', '41463'], ['41', '41465']]] },
-  { name: '김포시', province: '경기도', sidoMatch: ['경기'], lawd: ['41570'], cx: 126.716, cy: 37.615, schoolSets: [[['41', '41570']]] },
-  { name: '천안시', province: '충청남도', sidoMatch: ['충청남도'], lawd: ['44131', '44133'], cx: 127.114, cy: 36.815, schoolSets: [[['44', '44131'], ['44', '44133']]] },
-  { name: '청주시', province: '충청북도', sidoMatch: ['충청북도'], lawd: ['43111', '43112', '43113', '43114'], cx: 127.489, cy: 36.642, schoolSets: [[['43', '43111'], ['43', '43112'], ['43', '43113'], ['43', '43114']]] },
-  { name: '군산시', province: '전라북도', sidoMatch: ['전라북도', '전북특별자치도'], lawd: ['45130'], cx: 126.737, cy: 35.968, schoolSets: [[['52', '52130']], [['45', '45130']]] },
-  { name: '영주시', province: '경상북도', sidoMatch: ['경상북도'], lawd: ['47210'], cx: 128.624, cy: 36.806, schoolSets: [[['47', '47210']]] },
-  { name: '태백시', province: '강원특별자치도', sidoMatch: ['강원'], lawd: ['42180'], cx: 128.986, cy: 37.165, schoolSets: [[['51', '51190']], [['42', '42180']]] },
-  { name: '고흥군', province: '전라남도', sidoMatch: ['전라남도'], lawd: ['46810'], cx: 127.285, cy: 34.608, schoolSets: [[['12', '12740']], [['46', '46810']]] },
-  { name: '신안군', province: '전라남도', sidoMatch: ['전라남도'], lawd: ['46860'], cx: 126.385, cy: 34.827, schoolSets: [[['12', '12870']], [['46', '46860']]] },
-  { name: '울릉군', province: '경상북도', sidoMatch: ['경상북도'], lawd: ['47940'], cx: 130.906, cy: 37.484, schoolSets: [[['47', '47940']]] },
-  { name: '세종시', province: '세종특별자치시', sidoMatch: ['세종'], lawd: ['36110'], cx: 127.289, cy: 36.480, schoolSets: [[['36', '36110']]] },
+  { name: '화성시', province: '경기도', sidoMatch: ['경기'], lawd: ['41590'], popStdg: ['4159110100', '4159310100', '4159510100', '4159710100'], cx: 126.767, cy: 37.199, schoolSets: [[['41', '41591'], ['41', '41593'], ['41', '41595'], ['41', '41597']], [['41', '41590']]] },
+  { name: '용인시', province: '경기도', sidoMatch: ['경기'], lawd: ['41461', '41463', '41465'], popStdg: ['4146110100', '4146310100', '4146510100'], cx: 127.177, cy: 37.241, schoolSets: [[['41', '41461'], ['41', '41463'], ['41', '41465']]] },
+  { name: '김포시', province: '경기도', sidoMatch: ['경기'], lawd: ['41570'], popStdg: ['4157010100'], cx: 126.716, cy: 37.615, schoolSets: [[['41', '41570']]] },
+  { name: '천안시', province: '충청남도', sidoMatch: ['충청남도'], lawd: ['44131', '44133'], popStdg: ['4413110100', '4413310100'], cx: 127.114, cy: 36.815, schoolSets: [[['44', '44131'], ['44', '44133']]] },
+  { name: '청주시', province: '충청북도', sidoMatch: ['충청북도'], lawd: ['43111', '43112', '43113', '43114'], popStdg: ['4311110100', '4311210100', '4311310400', '4311410100'], cx: 127.489, cy: 36.642, schoolSets: [[['43', '43111'], ['43', '43112'], ['43', '43113'], ['43', '43114']]] },
+  { name: '군산시', province: '전라북도', sidoMatch: ['전라북도', '전북특별자치도'], lawd: ['45130'], popStdg: ['5213010100'], cx: 126.737, cy: 35.968, schoolSets: [[['52', '52130']], [['45', '45130']]] },
+  { name: '영주시', province: '경상북도', sidoMatch: ['경상북도'], lawd: ['47210'], popStdg: ['4721010100'], cx: 128.624, cy: 36.806, schoolSets: [[['47', '47210']]] },
+  { name: '태백시', province: '강원특별자치도', sidoMatch: ['강원'], lawd: ['42180'], popStdg: ['5119010100'], cx: 128.986, cy: 37.165, schoolSets: [[['51', '51190']], [['42', '42180']]] },
+  { name: '고흥군', province: '전라남도', sidoMatch: ['전라남도'], lawd: ['46810'], popStdg: ['1274025000'], cx: 127.285, cy: 34.608, schoolSets: [[['12', '12740']], [['46', '46810']]] },
+  { name: '신안군', province: '전라남도', sidoMatch: ['전라남도'], lawd: ['46860'], popStdg: ['1287025000'], cx: 126.385, cy: 34.827, schoolSets: [[['12', '12870']], [['46', '46860']]] },
+  { name: '울릉군', province: '경상북도', sidoMatch: ['경상북도'], lawd: ['47940'], popStdg: ['4794025000'], cx: 130.906, cy: 37.484, schoolSets: [[['47', '47940']]] },
+  { name: '세종시', province: '세종특별자치시', sidoMatch: ['세종'], lawd: ['36110'], popStdg: ['3611010100'], cx: 127.289, cy: 36.480, schoolSets: [[['36', '36110']]] },
 ];
 
 // 학교알리미 지역 학교 수: schoolSets의 묶음을 우선순위대로 시도한다.
@@ -1454,7 +1619,7 @@ async function collectDetector() {
     file: 'detector.json', project: 'detector', projectName: '사라지는 동네 탐지기',
     source: 'data.go.kr 주민등록인구(시군구 월별)·상가·아파트 실거래가 + 학교알리미 공시정보',
     period: { aptMonth: yyyymm, populationMonth: monthlyPop ? monthlyPop.month : null, populationPrevMonth: monthlyPop ? monthlyPop.prevMonth : null, populationLv: monthlyPop ? monthlyPop.lv : null, populationPattern: monthlyPop ? monthlyPop.pattern : null },
-    note: '인구 신호는 시군구 월별 실측이다: 행정안전부_법정동별 성/연령별 주민등록 인구수(1741000/stdgSexdAgePpltn/selectStdgSexdAgePpltn — 카탈로그 contentUrl에는 오퍼레이션명이 빠져 있어 bare 경로로는 게이트웨이 400/12 "서비스 없음"이 났다. 2026-12-11 더미 키 프로브로 확인하고 경로를 고쳤다, lv=2 시군구 단위, 단월 조회, 등록구분 전체, stdgCd 필수·numOfRows≤100 — 공식 상세 스펙 확인)에서 최신 월과 1년 전 동월의 시군구 합계를 구해 전년 동월 대비 증감률로 점수를 낸다. stdgCd 해석이 스펙에 명시돼 있지 않아 lv6-단일/ lv2-구/ lv2-전국/ lv2-시도/ lv3-구 5가지 패턴을 화성시 기준으로 프로브해 검증된 첫 패턴을 쓴다(채택 패턴은 period.populationPattern). run #12(2026-12-13)에서는 전 패턴·전 월이 응답 행 없음이었는데, 스펙 resList가 head+items뿐이라 JSON 봉투가 표준 response.body와 달라 파서가 행을 놓친 것으로 보고 봉투 파싱을 head/items까지 넓히고 JSON 빈 행 시 XML 폴백 조회와 원시응답(키 마스킹 500자) 진단을 넣었다. run #11(2026-12-11)에서 lv=3이 20초 타임아웃으로 월 탐색 전체가 중단돼, 인구 조회 전용 타임아웃을 60초로 늘리고 시간 초과 패턴은 이후 월에서 건너뛰며, 실패 시 월별 프로브 요약(패턴별 결과)을 에러 문구에 전부 담는다. 월별 API가 실패하면 구 연보 시도 추이(level:"real-sido")로 폴백하고, 그것도 안 되면 이전 실행의 추이를 level:"stale"로 재사용하고 출처 시점을 표기한다(추이를 지어내지 않는다). 상가 신호는 시청 기준 반경 3km 내 상가 수, 집값 신호는 전월 실거래 건수(로그 스케일), 학교 신호는 학교 수(로그 스케일, 학교알리미 공식 시도시군구코드표 기준 — 강원 51/전북 52 특별자치도 코드 적용)다. 학교 신호는 SCHOOL_INFO_KEY 시크릿이 등록돼야 실제 데이터가 된다.',
+    note: '인구 신호는 시군구 월별 실측이다: 행정안전부_법정동별 성/연령별 주민등록 인구수(1741000/stdgSexdAgePpltn/selectStdgSexdAgePpltn — 카탈로그 contentUrl에는 오퍼레이션명이 빠져 있어 bare 경로로는 게이트웨이 400/12 "서비스 없음"이 났다. 2026-12-11 더미 키 프로브로 확인하고 경로를 고쳤다, lv=2 시군구 단위, 단월 조회, 등록구분 전체, stdgCd 필수·numOfRows≤100 — 공식 상세 스펙 확인)에서 최신 월과 1년 전 동월의 시군구 합계를 구해 전년 동월 대비 증감률로 점수를 낸다. run #14(2026-12-13)에서는 패딩 코드(시군구+00000) 전 패턴·전 월이 resultCode 3(NODATA)이어서, stdgCd를 행정표준코드표의 실제 대표 법정동 코드로 바꾸고 lv6/lv3/lv2/lv4-실코드 패턴을 화성시 기준으로 프로브해 검증된 첫 패턴을 쓴다(채택 패턴은 period.populationPattern). resultCode 실패에도 HTTP 상태·resultMsg·원시응답 첫 500자를 에러에 남긴다. run #12(2026-12-13)에서는 전 패턴·전 월이 응답 행 없음이었는데, 스펙 resList가 head+items뿐이라 JSON 봉투가 표준 response.body와 달라 파서가 행을 놓친 것으로 보고 봉투 파싱을 head/items까지 넓히고 JSON 빈 행 시 XML 폴백 조회와 원시응답(키 마스킹 500자) 진단을 넣었다. run #11(2026-12-11)에서 lv=3이 20초 타임아웃으로 월 탐색 전체가 중단돼, 인구 조회 전용 타임아웃을 60초로 늘리고 시간 초과 패턴은 이후 월에서 건너뛰며, 실패 시 월별 프로브 요약(패턴별 결과)을 에러 문구에 전부 담는다. 월별 API가 실패하면 구 연보 시도 추이(level:"real-sido")로 폴백하고, 그것도 안 되면 이전 실행의 추이를 level:"stale"로 재사용하고 출처 시점을 표기한다(추이를 지어내지 않는다). 상가 신호는 시청 기준 반경 3km 내 상가 수, 집값 신호는 전월 실거래 건수(로그 스케일), 학교 신호는 학교 수(로그 스케일, 학교알리미 공식 시도시군구코드표 기준 — 강원 51/전북 52 특별자치도 코드 적용)다. 학교 신호는 SCHOOL_INFO_KEY 시크릿이 등록돼야 실제 데이터가 된다.',
     schoolKeyPresent: Boolean(SCHOOL_KEY),
     averageScore: scored.length ? Math.round(scored.reduce((a, r) => a + r.score, 0) / scored.length) : null,
     regions,
@@ -1570,4 +1735,4 @@ async function main() {
 
 if (require.main === module) main();
 
-module.exports = { parseJsonEnvelope, extractJsonItems, rawSnippet, fetchJson, WATER_TIMEOUT_MS, scoreWater, scoreSoil, scoreTide, median, parseXmlItems, num, findLatestWaterMonth, scorePopTrend, scoreLogScale, detectorStage, sidoTrend, popRowFields, DETECTOR_REGIONS, fetchSchoolCount, fetchSchoolRegion, collectPopulation, collectDetector, collectMonthlyPopulation, monthlyPopRowFields, aggregateMonthlyPop, matchMonthlyPopToRegions, ymShift, xmlGatewayError, isSchoolSuccessCode, fetchWithTimeout, isTimeoutError, FETCH_TIMEOUT_MS, COLLECTOR_TIMEOUT_MS, DETECTOR_COLLECTOR_TIMEOUT_MS, COLLECTORS, runCollectors, writeCollectorFailure, readPreviousLive, writeJsonAtomic, POP_TIMEOUT_MS, MONTHLY_POP_DEADLINE_MS, MONTHLY_POP_PATTERNS, validRegionTotal, fetchMonthlyPopItems, monthlyPopTotalForRegion, probeMonthlyPopPattern, shortPopSummary };
+module.exports = { parseJsonEnvelope, extractJsonItems, rawSnippet, fetchJson, WATER_TIMEOUT_MS, scoreWater, scoreSoil, scoreTide, median, parseXmlItems, num, findLatestWaterMonth, scorePopTrend, scoreLogScale, detectorStage, sidoTrend, popRowFields, DETECTOR_REGIONS, fetchSchoolCount, fetchSchoolRegion, collectPopulation, collectDetector, collectMonthlyPopulation, monthlyPopRowFields, aggregateMonthlyPop, matchMonthlyPopToRegions, ymShift, xmlGatewayError, isSchoolSuccessCode, fetchWithTimeout, isTimeoutError, FETCH_TIMEOUT_MS, COLLECTOR_TIMEOUT_MS, DETECTOR_COLLECTOR_TIMEOUT_MS, COLLECTORS, runCollectors, writeCollectorFailure, readPreviousLive, writeJsonAtomic, POP_TIMEOUT_MS, MONTHLY_POP_DEADLINE_MS, MONTHLY_POP_PATTERNS, validRegionTotal, fetchMonthlyPopItems, monthlyPopTotalForRegion, probeMonthlyPopPattern, shortPopSummary, popPrefixes, regionTotalFromAgg, stripRawSnippet, resultCodeError, monthlyPopTotalWithFallback };
