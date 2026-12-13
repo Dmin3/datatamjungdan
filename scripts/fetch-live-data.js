@@ -35,6 +35,13 @@ const OUT_DIR = path.join(__dirname, '..', 'data', 'live');
 // 수집기 하나당 5분 상한(Promise.race)을 main()에서 걸어, 어떤
 // 수집기든 5분을 넘기면 error로 기록하고 다음 수집기로 넘어간다.
 const FETCH_TIMEOUT_MS = 20000;
+// 수돗물 전용 타임아웃 60초 (run #12, 2026-12-13): water.json이 20초
+// 타임아웃으로 실패해 스크립트가 종료 코드 1로 끝나 워크플로 전체가
+// FAILURE로 표시됐다(detector.json은 커밋됐으나). 인구와 마찬가지로
+// 느린 제공처 한 곳이 배치 전체를 실패로 만들지 않게 60초를 준다.
+// 수돗물이 live가 아니면 종료 코드 1인 게이트 자체는 유지한다 —
+// 그건 의도된 품질 게이트이고, 이번 실패는 타임아웃이 짧았던 것이다.
+const WATER_TIMEOUT_MS = 60000;
 const COLLECTOR_TIMEOUT_MS = 5 * 60 * 1000;
 const MAX_FETCH_ATTEMPTS = 2; // 초기 1회 + 재시도 1회
 const RETRY_BACKOFF_MS = 1000;
@@ -142,6 +149,17 @@ function isSchoolSuccessCode(code) {
 }
 
 // ---- HTTP ----
+// 원시 응답 진단용 스니펫: 키를 마스킹하고 공백을 접어 500자까지.
+// run #12에서 인구 API가 전 패턴·전 월 "응답 행 없음"이었는데,
+// 제공처가 실제로 무엇을 돌려줬는지 detector.json에 남지 않아
+// 원인을 확정할 수 없었다. 빈 응답일 때 이 스니펫을 에러에 담는다.
+function rawSnippet(text, maxLen = 500) {
+  let t = String(text ?? '');
+  if (KEY) t = t.split(KEY).join('[KEY]');
+  if (SCHOOL_KEY) t = t.split(SCHOOL_KEY).join('[KEY]');
+  t = t.replace(/\s+/g, ' ').trim();
+  return t.length > maxLen ? t.slice(0, maxLen) + '…' : t;
+}
 async function fetchText(url, params, label, timeoutMs = FETCH_TIMEOUT_MS) {
   const qs = new URLSearchParams({ serviceKey: KEY, ...params });
   const full = `${url}?${qs.toString()}`;
@@ -159,11 +177,60 @@ async function fetchText(url, params, label, timeoutMs = FETCH_TIMEOUT_MS) {
   // (run #10의 400이 사실은 "서비스 없음" 12번이었음을 뒤늦게 알았다).
   // 본문에 키가 찍혀 있을 가능성에 대비해 키 문자열은 마스킹한다.
   if (!res.ok) {
-    const safe = KEY ? text.split(KEY).join('[KEY]') : text;
-    const snippet = safe.replace(/\s+/g, ' ').trim().slice(0, 300);
-    throw new Error(`${label}: HTTP ${res.status}${snippet ? ` — ${snippet}` : ''}`);
+    const snippet = rawSnippet(text, 300);
+    const err = new Error(`${label}: HTTP ${res.status}${snippet ? ` — ${snippet}` : ''}`);
+    err.httpStatus = res.status;
+    err.rawSnippet = rawSnippet(text);
+    throw err;
   }
   return text;
+}
+// JSON 봉투 파싱. 표준 data.go.kr 봉투는
+// {response:{header:{resultCode},body:{items:{item:[...]},totalCount}}}이지만,
+// 주민등록 인구 API(1741000/stdgSexdAgePpltn, 제공처 rdoa.jumin.go.kr)의
+// 공식 스펙 resList는 head + items뿐이다(body/header가 없다). 즉 실제
+// 응답은 {head:{resultCode,totalCount,...},items:{item:[...]}} 또는
+// {response:{head:...,items:...}} 형태일 수 있다. 이전 파서는
+// response.body만 봐서, 행이 있어도 items를 못 찾아 전 패턴·전 월
+// "응답 행 없음"이 됐다(run #12, 2026-12-13 — 경로·타임아웃을 고친 뒤에도
+// 모든 패턴이 빈 행이었던 가장 그럴듯한 원인. lv2-nationwide처럼
+// stdgCd를 안 보낸 패턴까지 빈 행이었으므로 stdgCd 패딩 문제만으로는
+// 설명이 안 된다). 그래서 head/header, body/items의 모든 조합을 받는다.
+function extractJsonItems(container) {
+  if (!container || typeof container !== 'object') return [];
+  if (Array.isArray(container)) return container;
+  const items = container.items;
+  if (Array.isArray(items)) return items;
+  if (items && typeof items === 'object') {
+    if (Array.isArray(items.item)) return items.item;
+    if (items.item && typeof items.item === 'object') return [items.item];
+    // items가 숫자 키 객체인 경우
+    const vals = Object.values(items).filter((v) => v && typeof v === 'object');
+    if (vals.length && vals.every((v) => !Array.isArray(v))) return vals;
+  }
+  if (Array.isArray(container.item)) return container.item;
+  if (container.item && typeof container.item === 'object') return [container.item];
+  if (Array.isArray(container.list)) return container.list;
+  return [];
+}
+function parseJsonEnvelope(data) {
+  if (Array.isArray(data)) return { items: data, totalCount: data.length, resultCode: '00', resultMsg: '' };
+  const root = (data && typeof data === 'object') ? data : {};
+  const resp = (root.response && typeof root.response === 'object') ? root.response : root;
+  const head = resp.head || resp.header || root.head || root.header || {};
+  const body = (resp.body && typeof resp.body === 'object') ? resp.body : resp;
+  let items = extractJsonItems(body);
+  if (!items.length && body !== resp) items = extractJsonItems(resp);
+  if (!items.length && resp !== root) items = extractJsonItems(root);
+  const totalRaw = head.totalCount ?? body.totalCount ?? resp.totalCount ?? root.totalCount;
+  const totalCount = totalRaw === undefined || totalRaw === null || totalRaw === ''
+    ? items.length : (parseInt(totalRaw, 10) || 0);
+  return {
+    items,
+    totalCount,
+    resultCode: String(head.resultCode ?? head.resultcode ?? root.resultCode ?? '00'),
+    resultMsg: head.resultMsg || root.resultMsg || '',
+  };
 }
 async function fetchJson(url, params, label, timeoutMs = FETCH_TIMEOUT_MS) {
   const text = await fetchText(url, params, label, timeoutMs);
@@ -177,20 +244,15 @@ async function fetchJson(url, params, label, timeoutMs = FETCH_TIMEOUT_MS) {
       if (code && normCode(code) !== '0') {
         throw new Error(`${label}: resultCode ${code}`);
       }
-      return { items: parseXmlItems(text), totalCount: xmlTotalCount(text) };
+      return { items: parseXmlItems(text), totalCount: xmlTotalCount(text), httpStatus: 200, rawSnippet: rawSnippet(text), format: 'xml' };
     }
-    throw new Error(`${label}: JSON 파싱 실패 (${String(text).slice(0, 120)})`);
+    throw new Error(`${label}: JSON 파싱 실패 (${rawSnippet(text, 200)})`);
   }
-  const header = data?.response?.header || data?.header || {};
-  const code = String(header.resultCode ?? header.resultcode ?? '00');
-  if (normCode(code) !== '0') {
-    throw new Error(`${label}: resultCode ${code} (${header.resultMsg || ''})`);
+  const parsed = parseJsonEnvelope(data);
+  if (normCode(parsed.resultCode) !== '0') {
+    throw new Error(`${label}: resultCode ${parsed.resultCode} (${parsed.resultMsg || ''})`);
   }
-  const body = data?.response?.body || data?.body || {};
-  const items = body.items && typeof body.items === 'object'
-    ? (Array.isArray(body.items.item) ? body.items.item : (body.items.item ? [body.items.item] : (Array.isArray(body.items) ? body.items : [])))
-    : (Array.isArray(body.items) ? body.items : (Array.isArray(body.item) ? body.item : (body.item ? [body.item] : [])));
-  return { items, totalCount: body.totalCount ?? items.length };
+  return { items: parsed.items, totalCount: parsed.totalCount, httpStatus: 200, rawSnippet: rawSnippet(text), format: 'json' };
 }
 async function fetchXml(url, params, label) {
   const text = await fetchText(url, params, label);
@@ -200,7 +262,7 @@ async function fetchXml(url, params, label) {
   if (code && normCode(code) !== '0') {
     throw new Error(`${label}: resultCode ${code}`);
   }
-  return { items: parseXmlItems(text), totalCount: xmlTotalCount(text) };
+  return { items: parseXmlItems(text), totalCount: xmlTotalCount(text), httpStatus: 200, rawSnippet: rawSnippet(text), format: 'xml' };
 }
 
 // resultCode는 API마다 '00', '0', '000'으로 오므로 앞의 0을 떼고 비교한다.
@@ -305,7 +367,7 @@ async function findLatestWaterMonth() {
       const { items } = await fetchJson(
         `${API_BASE}/B500001/qltWtrSvc/MonPurification`,
         { viewType: 'json', year: String(year), month: String(month).padStart(2, '0'), BSI: '경기도', SIGUN: '의정부시', numOfRows: '1', pageNo: '1' },
-        '수돗물 공표월 탐색');
+        '수돗물 공표월 탐색', WATER_TIMEOUT_MS);
       if (items.length) return { year, month };
     } catch (_) { /* 다음 월로 */ }
     await sleep(300);
@@ -322,7 +384,7 @@ async function collectWater() {
     const { items } = await fetchJson(
       `${API_BASE}/B500001/qltWtrSvc/MonPurification`,
       { viewType: 'json', year: String(year), month: String(month).padStart(2, '0'), BSI: t.bsi, SIGUN: t.sigun, numOfRows: '10', pageNo: '1' },
-      `수돗물 ${t.sigun}`);
+      `수돗물 ${t.sigun}`, WATER_TIMEOUT_MS);
     if (!items.length) { regions.push({ name: t.sigun, province: t.bsi, status: 'no-data' }); continue; }
     const row = items[0];
     const { score, notes } = scoreWater(row);
@@ -790,9 +852,31 @@ async function fetchMonthlyPopItems(yyyymm, lv, stdgCd, deadline) {
   const items = [];
   let totalCount = null;
   let page = 1;
+  let firstRaw = null;
+  let firstStatus = null;
   while (true) {
     if (Date.now() > deadline) throw new Error(`시군구 월별 인구(${yyyymm}, lv=${lv}): 수집 시간 제한 초과`);
-    const res = await fetchJson(MONTHLY_POP_URL, { ...params, pageNo: String(page) }, label, POP_TIMEOUT_MS);
+    let res = await fetchJson(MONTHLY_POP_URL, { ...params, pageNo: String(page) }, label, POP_TIMEOUT_MS);
+    if (firstRaw === null) { firstRaw = res.rawSnippet || null; firstStatus = res.httpStatus || 200; }
+    // JSON으로 행이 0개면 XML로 한 번 더 조회한다. 스펙 기본값이 XML이고
+    // 제공처(rdoa.jumin.go.kr) JSON 봉투가 표준과 달라 파서가 행을 놓칠
+    // 수 있기 때문이다(run #12 전 패턴 빈 행). XML 파서는 <items><item>을
+    // 봉투 위치와 무관하게 찾으므로 이 폴백이 봉투 차이를 흡수한다.
+    if (!res.items.length && page === 1) {
+      try {
+        const xmlText = await fetchText(MONTHLY_POP_URL, { ...params, type: 'XML', pageNo: '1' }, label, POP_TIMEOUT_MS);
+        const gw = xmlGatewayError(xmlText);
+        const code = xmlResultCode(xmlText);
+        if (!gw && (!code || normCode(code) === '0')) {
+          const xmlItems = parseXmlItems(xmlText);
+          if (xmlItems.length) {
+            res = { items: xmlItems, totalCount: xmlTotalCount(xmlText), httpStatus: 200, rawSnippet: rawSnippet(xmlText), format: 'xml-fallback' };
+          } else if (!firstRaw) {
+            firstRaw = rawSnippet(xmlText);
+          }
+        }
+      } catch (_) { /* XML 폴백 실패는 원래 빈 결과 진단으로 남긴다 */ }
+    }
     if (totalCount === null) {
       totalCount = res.totalCount;
       // 구/시도 범위 조회인데 전국 단위 행 수가 오면 stdgCd가 무시된 것이다.
@@ -807,7 +891,18 @@ async function fetchMonthlyPopItems(yyyymm, lv, stdgCd, deadline) {
     page++;
     await sleep(300);
   }
-  if (!items.length) throw new Error(`시군구 월별 인구(${yyyymm}, lv=${lv}): 응답 행 없음`);
+  if (!items.length) {
+    // 진단 캡처(run #12 교훈): 빈 행이면 제공처 원시 응답 첫 500자
+    // (키 마스킹)와 HTTP 상태·totalCount를 에러에 담는다. 다음 실행의
+    // detector.json만으로 봉투 차이인지, 진짜 0건인지 확정할 수 있다.
+    const err = new Error(
+      `시군구 월별 인구(${yyyymm}, lv=${lv}): 응답 행 없음`
+      + ` [HTTP ${firstStatus ?? '?'} totalCount=${totalCount ?? '?'} 원시응답: ${firstRaw || '(없음)'}]`);
+    err.httpStatus = firstStatus;
+    err.rawSnippet = firstRaw;
+    err.emptyRows = true;
+    throw err;
+  }
   return { items, totalCount };
 }
 
@@ -890,7 +985,7 @@ async function monthlyPopTotalWithFallback(yyyymm, region, pattern, cache, deadl
 // 반복되는 라벨(월·lv·stdgCd)을 지우고 패턴별 첫 140자만 남긴다.
 // run #10/#11에서는 마지막 에러만 남아 앞선 월·패턴의 실패 원인을
 // 알 수 없었기 때문에, 이제는 월별 요약을 전부 에러 문구에 담는다.
-function shortPopSummary(text, maxLen = 600) {
+function shortPopSummary(text, maxLen = 1400) {
   let s = String(text || '');
   s = s.replace(/시군구 월별 인구 \d{6}\([^)]*\): /g, '');
   s = s.replace(/시군구 월별 인구\([^)]*\): /g, '');
@@ -937,7 +1032,11 @@ async function collectMonthlyPopulation() {
       if (okCount < 10) throw new Error(`시군구 월별 인구(${ym}, ${pattern.id}): 12개 지역 중 ${okCount}개만 유효한 합계`);
       return { month: ym, prevMonth: prevYm, lv: pattern.lv, pattern: pattern.id, byRegion };
     } catch (e) {
-      monthSummaries.push(`${ym}: ${shortPopSummary(e.message)}`);
+      let summary = shortPopSummary(e.message);
+      // 원시응답 진단은 첫 월 것만 남긴다(월마다 500자씩 쌓이면
+      // detector.json 에러가 비대해진다). 패턴별 결과는 전부 남는다.
+      if (monthSummaries.length > 0) summary = summary.replace(/ \[HTTP [^\]]*원시응답:[^\]]*\]/g, '');
+      monthSummaries.push(`${ym}: ${summary}`);
     }
     await sleep(300);
   }
@@ -1284,7 +1383,7 @@ async function collectDetector() {
     file: 'detector.json', project: 'detector', projectName: '사라지는 동네 탐지기',
     source: 'data.go.kr 주민등록인구(시군구 월별)·상가·아파트 실거래가 + 학교알리미 공시정보',
     period: { aptMonth: yyyymm, populationMonth: monthlyPop ? monthlyPop.month : null, populationPrevMonth: monthlyPop ? monthlyPop.prevMonth : null, populationLv: monthlyPop ? monthlyPop.lv : null, populationPattern: monthlyPop ? monthlyPop.pattern : null },
-    note: '인구 신호는 시군구 월별 실측이다: 행정안전부_법정동별 성/연령별 주민등록 인구수(1741000/stdgSexdAgePpltn/selectStdgSexdAgePpltn — 카탈로그 contentUrl에는 오퍼레이션명이 빠져 있어 bare 경로로는 게이트웨이 400/12 "서비스 없음"이 났다. 2026-12-11 더미 키 프로브로 확인하고 경로를 고쳤다, lv=2 시군구 단위, 단월 조회, 등록구분 전체, stdgCd 필수·numOfRows≤100 — 공식 상세 스펙 확인)에서 최신 월과 1년 전 동월의 시군구 합계를 구해 전년 동월 대비 증감률로 점수를 낸다. stdgCd 해석이 스펙에 명시돼 있지 않아 lv6-단일/ lv2-구/ lv2-전국/ lv2-시도/ lv3-구 5가지 패턴을 화성시 기준으로 프로브해 검증된 첫 패턴을 쓴다(채택 패턴은 period.populationPattern). run #11(2026-12-11)에서 lv=3이 20초 타임아웃으로 월 탐색 전체가 중단돼, 인구 조회 전용 타임아웃을 60초로 늘리고 시간 초과 패턴은 이후 월에서 건너뛰며, 실패 시 월별 프로브 요약(패턴별 결과)을 에러 문구에 전부 담는다. 월별 API가 실패하면 구 연보 시도 추이(level:"real-sido")로 폴백하고, 그것도 안 되면 이전 실행의 추이를 level:"stale"로 재사용하고 출처 시점을 표기한다(추이를 지어내지 않는다). 상가 신호는 시청 기준 반경 3km 내 상가 수, 집값 신호는 전월 실거래 건수(로그 스케일), 학교 신호는 학교 수(로그 스케일, 학교알리미 공식 시도시군구코드표 기준 — 강원 51/전북 52 특별자치도 코드 적용)다. 학교 신호는 SCHOOL_INFO_KEY 시크릿이 등록돼야 실제 데이터가 된다.',
+    note: '인구 신호는 시군구 월별 실측이다: 행정안전부_법정동별 성/연령별 주민등록 인구수(1741000/stdgSexdAgePpltn/selectStdgSexdAgePpltn — 카탈로그 contentUrl에는 오퍼레이션명이 빠져 있어 bare 경로로는 게이트웨이 400/12 "서비스 없음"이 났다. 2026-12-11 더미 키 프로브로 확인하고 경로를 고쳤다, lv=2 시군구 단위, 단월 조회, 등록구분 전체, stdgCd 필수·numOfRows≤100 — 공식 상세 스펙 확인)에서 최신 월과 1년 전 동월의 시군구 합계를 구해 전년 동월 대비 증감률로 점수를 낸다. stdgCd 해석이 스펙에 명시돼 있지 않아 lv6-단일/ lv2-구/ lv2-전국/ lv2-시도/ lv3-구 5가지 패턴을 화성시 기준으로 프로브해 검증된 첫 패턴을 쓴다(채택 패턴은 period.populationPattern). run #12(2026-12-13)에서는 전 패턴·전 월이 응답 행 없음이었는데, 스펙 resList가 head+items뿐이라 JSON 봉투가 표준 response.body와 달라 파서가 행을 놓친 것으로 보고 봉투 파싱을 head/items까지 넓히고 JSON 빈 행 시 XML 폴백 조회와 원시응답(키 마스킹 500자) 진단을 넣었다. run #11(2026-12-11)에서 lv=3이 20초 타임아웃으로 월 탐색 전체가 중단돼, 인구 조회 전용 타임아웃을 60초로 늘리고 시간 초과 패턴은 이후 월에서 건너뛰며, 실패 시 월별 프로브 요약(패턴별 결과)을 에러 문구에 전부 담는다. 월별 API가 실패하면 구 연보 시도 추이(level:"real-sido")로 폴백하고, 그것도 안 되면 이전 실행의 추이를 level:"stale"로 재사용하고 출처 시점을 표기한다(추이를 지어내지 않는다). 상가 신호는 시청 기준 반경 3km 내 상가 수, 집값 신호는 전월 실거래 건수(로그 스케일), 학교 신호는 학교 수(로그 스케일, 학교알리미 공식 시도시군구코드표 기준 — 강원 51/전북 52 특별자치도 코드 적용)다. 학교 신호는 SCHOOL_INFO_KEY 시크릿이 등록돼야 실제 데이터가 된다.',
     schoolKeyPresent: Boolean(SCHOOL_KEY),
     averageScore: scored.length ? Math.round(scored.reduce((a, r) => a + r.score, 0) / scored.length) : null,
     regions,
@@ -1340,4 +1439,4 @@ async function main() {
 
 if (require.main === module) main();
 
-module.exports = { scoreWater, scoreSoil, scoreTide, median, parseXmlItems, num, findLatestWaterMonth, scorePopTrend, scoreLogScale, detectorStage, sidoTrend, popRowFields, DETECTOR_REGIONS, fetchSchoolCount, fetchSchoolRegion, collectPopulation, collectDetector, collectMonthlyPopulation, monthlyPopRowFields, aggregateMonthlyPop, matchMonthlyPopToRegions, ymShift, xmlGatewayError, isSchoolSuccessCode, fetchWithTimeout, isTimeoutError, FETCH_TIMEOUT_MS, COLLECTOR_TIMEOUT_MS, POP_TIMEOUT_MS, MONTHLY_POP_DEADLINE_MS, MONTHLY_POP_PATTERNS, validRegionTotal, fetchMonthlyPopItems, monthlyPopTotalForRegion, probeMonthlyPopPattern, shortPopSummary };
+module.exports = { parseJsonEnvelope, extractJsonItems, rawSnippet, fetchJson, WATER_TIMEOUT_MS, scoreWater, scoreSoil, scoreTide, median, parseXmlItems, num, findLatestWaterMonth, scorePopTrend, scoreLogScale, detectorStage, sidoTrend, popRowFields, DETECTOR_REGIONS, fetchSchoolCount, fetchSchoolRegion, collectPopulation, collectDetector, collectMonthlyPopulation, monthlyPopRowFields, aggregateMonthlyPop, matchMonthlyPopToRegions, ymShift, xmlGatewayError, isSchoolSuccessCode, fetchWithTimeout, isTimeoutError, FETCH_TIMEOUT_MS, COLLECTOR_TIMEOUT_MS, POP_TIMEOUT_MS, MONTHLY_POP_DEADLINE_MS, MONTHLY_POP_PATTERNS, validRegionTotal, fetchMonthlyPopItems, monthlyPopTotalForRegion, probeMonthlyPopPattern, shortPopSummary };

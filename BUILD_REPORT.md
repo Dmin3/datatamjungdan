@@ -228,6 +228,24 @@
 - **Mock 검증 (2026-12-11, /tmp 목 서버, 실제 키 미사용, 목 데이터 삭제됨):** run #11 재현 목(202611~202609 행 없음, 202608은 lv6/lv2 400·lv3 25초 지연 후 화성 행). A) 26.0초 만에 성공, 월 202608·패턴 lv3-gu 채택, 12개 지역 전부 실측(화성 950,000명 +0.5%, 군산 260,000명 +0.5%, 세종 390,000명 +0.5%). B) lv3이 70초 지연되는 목: 타임아웃은 단 한 번(60초)만 나고 나머지 3개월은 lv3을 건너뛰어 61.3초 만에 종료, 에러 문구에 4개월 요약 + "건너뜀" 전부 포함. C) totalCount 20000 목: 가드 발동으로 1.3초 만에 패턴 실패. `node --check` 통과.
 - **아직 라이브 아님:** 수정본을 main에 푸시한 뒤 GitHub Actions → "Fetch live public data" → Run workflow 수동 실행이 필요하다. 실행 성공 후 확인할 것: `data/live/detector.json`의 `period.populationMonth`(202608인지, 202611이면 공표 지연 가설이 틀린 것), 인구 신호 `level`이 `"real"`인지, `period.populationPattern`이 무엇인지. 만약 또 실패하면, 이번에는 에러 문구에 월별·패턴별 요약이 전부 담기므로 detector.json만으로 다음 원인을 알 수 있다. 그래도 원인 확정이 안 되면 워크플로 로그(제공처 에러 본문)를 직접 확인해야 한다. stdgCd 패딩 코드 거부 여부가 로그에서 확인되면, 다음 수정은 지역별 실제 법정동 코드(10자리) 확보가 된다.
 
+## Detector — 시군구 월별 인구 빈 행 수정 + 수돗물 타임아웃 (run #12, 2026-12-13 22:00 KST)
+
+- **운영 증거:** 워크플로 run #12(2026-12-13 22:00 KST, 4m15s, 전체 FAILURE — water.json이 20초 타임아웃으로 실패해 스크립트가 종료 코드 1로 끝남. detector.json은 커밋됨, updatedAt 2026-12-13T13:00:38.153Z, 평균 75점). 인구 에러 전문: `시군구 월별 인구: 유효한 월 없음 — 202611: 모든 조회 패턴 실패 — lv6-gu: 응답 행 없음 | lv2-gu: 응답 행 없음 | lv2-nationwide: 응답 행 없음 | lv2-sido: 응답 행 없음 | lv3-gu: 응답 행 없음 || 202610: (동일) || 202609: (동일) || 202608: (동일) | 연보 폴백 실패: 주민등록인구: HTTP_ERROR (returnReasonCode 04)`. 즉 오퍼레이션 경로는 맞고(400/12 없음), 60초 타임아웃도 동작했으며(타임아웃 없음), 요청은 받아들여지는데 전 패턴·전 월이 0행이다.
+- **가설 판정 (공식 스펙 재확인, 2026-12-13 상세 페이지 원본 HTML `swaggerOprtinVOs` 직접 추출):**
+  1. **JSON 봉투 차이 — 가장 유력.** 스펙 `resList`는 `head`(pageNo/resultCode/resultMsg/totalCount/numOfRows) + `items`(`item` 하위: statsYm/stdgCd/ctpvNm/sggNm/stdgNm/liNm/admmCd/dongNm/tong/ban/totNmprCnt/…)뿐이고 표준 data.go.kr 봉투의 `response.header/body`가 없다. 이전 `fetchJson`은 `data.response.body.items.item`만 봐서, 실제 응답이 `{head:{...},items:{item:[...]}}` 또는 `{response:{head:...,items:...}}`이면 행이 있어도 0행으로 읽는다. lv2-nationwide(stdgCd 없음)까지 빈 행이었으므로 stdgCd 패딩 문제만으로는 설명이 안 되고, 전 패턴 공통 원인은 파서다.
+  2. stdgCd 패딩(4159000000) 거부 가능성 — 스펙 예시는 실제 법정동 코드 1111014000이라 여전히 미지수이나, 위 이유로 단독 원인은 아니다.
+  3. 날짜 형식 — 스펙 예시값 `"202210"`(YYYYMM, 점 없음)이라 기존 형식이 맞다.
+  4. type 대문자 JSON — 스펙 표기 그대로(XML/JSON, 기본값 XML)라 맞다. 단 JSON 봉투가 깨져 있으면 XML이 안전하므로 폴백을 넣었다(아래).
+  5. regSeCd=1(전체, 기본값) — 필터로 전부 걸러질 값이 아니다.
+- **수정 (`scripts/fetch-live-data.js`):**
+  1. `parseJsonEnvelope()`/`extractJsonItems()` 신설 — `head`/`header`, `body`/`items`의 모든 조합(`{head,items}`, `{response:{head,items}}`, 표준 `{response:{header,body}}`, 배열 루트, `items` 배열/단일 객체/숫자 키 객체, `list`)에서 행과 totalCount·resultCode를 읽는다. `fetchJson`이 이를 쓴다(다른 수집기의 표준 봉투 동작은 그대로).
+  2. **XML 폴백:** 인구 JSON 조회 1페이지가 0행이면 `type=XML`로 한 번 더 조회해 `<items><item>`을 파싱한다(봉투 위치 무관). 행이 나오면 그걸 쓴다.
+  3. **진단 캡처:** 그래도 0행이면 에러에 `[HTTP 상태 totalCount=… 원시응답: 첫 500자(키 마스킹)]`를 담는다. `fetchJson`/`fetchXml`/`fetchText`가 `rawSnippet`(키 마스킹)·`httpStatus`를 함께 돌려주고, 월별 요약은 첫 월의 원시응답만 남겨 detector.json 비대화를 막는다(`shortPopSummary` 한도 600→1400자). 다음 실행이 또 실패하면 detector.json만으로 제공처 실제 응답을 확정할 수 있다.
+  4. **수돗물 타임아웃 60초**(`WATER_TIMEOUT_MS`) — 공표월 탐색과 지역 조회 모두 적용. 수돗물이 live가 아니면 종료 코드 1인 게이트는 의도된 품질 게이트로 보고 유지했고, run #12 실패 원인은 타임아웃이 짧았던 것으로 판단해 그쪽만 고쳤다(작은 안전한 변경).
+- **Mock 검증 (2026-12-13, /tmp 목 서버, 실제 키 미사용):** ① 봉투 단위 테스트 — `{head,items}` / `{response:{head,items}}` 단일 행 / 표준 `{response:{header,body}}` 전부 행 확보. ② head/items 봉투 목으로 `collectMonthlyPopulation` 전수 — 월 202611, 패턴 lv6-gu, 화성 980,000명 +1.01%, 용인 3개 구 합산 1,080,000명, 12개 지역 전부 유효. ③ JSON 빈 행 + XML 행 목 — XML 폴백으로 행 확보. ④ 전 응답 빈 행 + 키 에코 목 — 에러에 HTTP 200·totalCount·원시응답 포함, 키는 `[KEY]`로 마스킹됨을 확인. `node --check` 통과.
+- **아직 라이브 아님:** 수정본을 main에 푸시한 뒤 GitHub Actions → "Fetch live public data" → Run workflow 수동 실행이 필요하다. 실행 후 확인할 것: `period.populationMonth`/`populationPattern`, 인구 `level`이 `"real"`인지, water.json이 live로 워크플로가 성공하는지. 또 빈 행이면 에러의 원시응답이 다음 원인을 확정한다(그 경우 stdgCd 실제 법정동 코드 교체가 다음 수정이다).
+
+
 ## What remains
 1. **Live-data fix not yet live (2026-12-11 14:05):** 수정된 `scripts/fetch-live-data.js`(타임아웃 수정 포함)를 main에 푸시한 뒤, GitHub Actions → "Fetch live public data" → Run workflow (workflow_dispatch)로 수동 실행해야 한다. run #7은 타임아웃이 없어 25분 넘게 멈춰 취소 중이다. 워크플로는 스크립트 변경에 자동 실행되지 않는다. 실행 성공 후 `data/live/*.json`이 고쳐졌는지 확인해야 수정이 라이브로 확인된다. (워크플로 파일 자체는 2026-12-11 브라우저로 생성돼 첫 실행 #1 성공함.)
 2. Custom domain — not bought; currently on datatamjungdan.vercel.app.
