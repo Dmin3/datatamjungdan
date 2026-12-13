@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-12-11T08:38:25.063Z",
+  "updatedAt": "2026-12-13T13:00:38.153Z",
   "status": "live",
   "file": "apt.json",
   "project": "detector",
@@ -9,10 +9,10 @@
   "note": "샘플: 강남구(11680) 전월 거래. 금액 단위는 만원. 지역별 집값 신호는 법정동 코드 목록으로 v2에서 확장.",
   "period": "202611",
   "region": "11680",
-  "totalCount": 135,
+  "totalCount": 142,
   "dealCount": 100,
-  "medianDealAmountManwon": 271500,
-  "averageDealAmountManwon": 285921,
+  "medianDealAmountManwon": 274000,
+  "averageDealAmountManwon": 294151,
   "minDealAmountManwon": 17100,
   "maxDealAmountManwon": 1000000
 }

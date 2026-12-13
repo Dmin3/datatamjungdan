@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-12-11T08:38:25.063Z",
+  "updatedAt": "2026-12-13T13:00:38.153Z",
   "status": "live",
   "file": "detector.json",
   "project": "detector",
@@ -12,7 +12,7 @@
     "populationLv": null,
     "populationPattern": null
   },
-  "note": "인구 신호는 시군구 월별 실측이다: 행정안전부_법정동별 성/연령별 주민등록 인구수(1741000/stdgSexdAgePpltn/selectStdgSexdAgePpltn — 카탈로그 contentUrl에는 오퍼레이션명이 빠져 있어 bare 경로로는 게이트웨이 400/12 \"서비스 없음\"이 났다. 2026-12-11 더미 키 프로브로 확인하고 경로를 고쳤다, lv=2 시군구 단위, 단월 조회, 등록구분 전체, stdgCd 필수·numOfRows≤100 — 공식 상세 스펙 확인)에서 최신 월과 1년 전 동월의 시군구 합계를 구해 전년 동월 대비 증감률로 점수를 낸다. stdgCd 해석이 스펙에 명시돼 있지 않아 lv6-단일/ lv2-구/ lv2-전국/ lv2-시도/ lv3-구 5가지 패턴을 화성시 기준으로 프로브해 검증된 첫 패턴을 쓴다(채택 패턴은 period.populationPattern). 월별 API가 실패하면 구 연보 시도 추이(level:\"real-sido\")로 폴백하고, 그것도 안 되면 이전 실행의 추이를 level:\"stale\"로 재사용하고 출처 시점을 표기한다(추이를 지어내지 않는다). 상가 신호는 시청 기준 반경 3km 내 상가 수, 집값 신호는 전월 실거래 건수(로그 스케일), 학교 신호는 학교 수(로그 스케일, 학교알리미 공식 시도시군구코드표 기준 — 강원 51/전북 52 특별자치도 코드 적용)다. 학교 신호는 SCHOOL_INFO_KEY 시크릿이 등록돼야 실제 데이터가 된다.",
+  "note": "인구 신호는 시군구 월별 실측이다: 행정안전부_법정동별 성/연령별 주민등록 인구수(1741000/stdgSexdAgePpltn/selectStdgSexdAgePpltn — 카탈로그 contentUrl에는 오퍼레이션명이 빠져 있어 bare 경로로는 게이트웨이 400/12 \"서비스 없음\"이 났다. 2026-12-11 더미 키 프로브로 확인하고 경로를 고쳤다, lv=2 시군구 단위, 단월 조회, 등록구분 전체, stdgCd 필수·numOfRows≤100 — 공식 상세 스펙 확인)에서 최신 월과 1년 전 동월의 시군구 합계를 구해 전년 동월 대비 증감률로 점수를 낸다. stdgCd 해석이 스펙에 명시돼 있지 않아 lv6-단일/ lv2-구/ lv2-전국/ lv2-시도/ lv3-구 5가지 패턴을 화성시 기준으로 프로브해 검증된 첫 패턴을 쓴다(채택 패턴은 period.populationPattern). run #11(2026-12-11)에서 lv=3이 20초 타임아웃으로 월 탐색 전체가 중단돼, 인구 조회 전용 타임아웃을 60초로 늘리고 시간 초과 패턴은 이후 월에서 건너뛰며, 실패 시 월별 프로브 요약(패턴별 결과)을 에러 문구에 전부 담는다. 월별 API가 실패하면 구 연보 시도 추이(level:\"real-sido\")로 폴백하고, 그것도 안 되면 이전 실행의 추이를 level:\"stale\"로 재사용하고 출처 시점을 표기한다(추이를 지어내지 않는다). 상가 신호는 시청 기준 반경 3km 내 상가 수, 집값 신호는 전월 실거래 건수(로그 스케일), 학교 신호는 학교 수(로그 스케일, 학교알리미 공식 시도시군구코드표 기준 — 강원 51/전북 52 특별자치도 코드 적용)다. 학교 신호는 SCHOOL_INFO_KEY 시크릿이 등록돼야 실제 데이터가 된다.",
   "schoolKeyPresent": true,
   "averageScore": 75,
   "regions": [
@@ -33,7 +33,7 @@
           "prevYear": null,
           "month": null,
           "prevMonth": null,
-          "error": "시군구 월별 인구 202608(lv=3, stdgCd=4159000000): 요청 시간 초과 (20초) | 연보 폴백 실패: 주민등록인구: HTTP_ERROR (returnReasonCode 04): HTTP 에러",
+          "error": "시군구 월별 인구: 유효한 월 없음 — 202611: 모든 조회 패턴 실패 — lv6-gu: 응답 행 없음 | lv2-gu: 응답 행 없음 | lv2-nationwide: 응답 행 없음 | lv2-sido: 응답 행 없음 | lv3-gu: 응답 행 없음 || 202610: 모든 조회 패턴 실패 — lv6-gu: 응답 행 없음 | lv2-gu: 응답 행 없음 | lv2-nationwide: 응답 행 없음 | lv2-sido: 응답 행 없음 | lv3-gu: 응답 행 없음 || 202609: 모든 조회 패턴 실패 — lv6-gu: 응답 행 없음 | lv2-gu: 응답 행 없음 | lv2-nationwide: 응답 행 없음 | lv2-sido: 응답 행 없음 | lv3-gu: 응답 행 없음 || 202608: 모든 조회 패턴 실패 — lv6-gu: 응답 행 없음 | lv2-gu: 응답 행 없음 | lv2-nationwide: 응답 행 없음 | lv2-sido: 응답 행 없음 | lv3-gu: 응답 행 없음 | 연보 폴백 실패: 주민등록인구: HTTP_ERROR (returnReasonCode 04): HTTP 에러",
           "staleAsOf": null,
           "source": "행정안전부 통계연보 지역별 주민등록인구(시도 단위 연말 인구)",
           "level": "error"
@@ -101,7 +101,7 @@
           "prevYear": null,
           "month": null,
           "prevMonth": null,
-          "error": "시군구 월별 인구 202608(lv=3, stdgCd=4159000000): 요청 시간 초과 (20초) | 연보 폴백 실패: 주민등록인구: HTTP_ERROR (returnReasonCode 04): HTTP 에러",
+          "error": "시군구 월별 인구: 유효한 월 없음 — 202611: 모든 조회 패턴 실패 — lv6-gu: 응답 행 없음 | lv2-gu: 응답 행 없음 | lv2-nationwide: 응답 행 없음 | lv2-sido: 응답 행 없음 | lv3-gu: 응답 행 없음 || 202610: 모든 조회 패턴 실패 — lv6-gu: 응답 행 없음 | lv2-gu: 응답 행 없음 | lv2-nationwide: 응답 행 없음 | lv2-sido: 응답 행 없음 | lv3-gu: 응답 행 없음 || 202609: 모든 조회 패턴 실패 — lv6-gu: 응답 행 없음 | lv2-gu: 응답 행 없음 | lv2-nationwide: 응답 행 없음 | lv2-sido: 응답 행 없음 | lv3-gu: 응답 행 없음 || 202608: 모든 조회 패턴 실패 — lv6-gu: 응답 행 없음 | lv2-gu: 응답 행 없음 | lv2-nationwide: 응답 행 없음 | lv2-sido: 응답 행 없음 | lv3-gu: 응답 행 없음 | 연보 폴백 실패: 주민등록인구: HTTP_ERROR (returnReasonCode 04): HTTP 에러",
           "staleAsOf": null,
           "source": "행정안전부 통계연보 지역별 주민등록인구(시도 단위 연말 인구)",
           "level": "error"
@@ -134,8 +134,8 @@
         },
         "apt": {
           "score": 100,
-          "medianManwon": 61200,
-          "dealCount": 1050,
+          "medianManwon": 60600,
+          "dealCount": 1057,
           "period": "202611",
           "status": "live",
           "error": null,
@@ -166,7 +166,7 @@
           "prevYear": null,
           "month": null,
           "prevMonth": null,
-          "error": "시군구 월별 인구 202608(lv=3, stdgCd=4159000000): 요청 시간 초과 (20초) | 연보 폴백 실패: 주민등록인구: HTTP_ERROR (returnReasonCode 04): HTTP 에러",
+          "error": "시군구 월별 인구: 유효한 월 없음 — 202611: 모든 조회 패턴 실패 — lv6-gu: 응답 행 없음 | lv2-gu: 응답 행 없음 | lv2-nationwide: 응답 행 없음 | lv2-sido: 응답 행 없음 | lv3-gu: 응답 행 없음 || 202610: 모든 조회 패턴 실패 — lv6-gu: 응답 행 없음 | lv2-gu: 응답 행 없음 | lv2-nationwide: 응답 행 없음 | lv2-sido: 응답 행 없음 | lv3-gu: 응답 행 없음 || 202609: 모든 조회 패턴 실패 — lv6-gu: 응답 행 없음 | lv2-gu: 응답 행 없음 | lv2-nationwide: 응답 행 없음 | lv2-sido: 응답 행 없음 | lv3-gu: 응답 행 없음 || 202608: 모든 조회 패턴 실패 — lv6-gu: 응답 행 없음 | lv2-gu: 응답 행 없음 | lv2-nationwide: 응답 행 없음 | lv2-sido: 응답 행 없음 | lv3-gu: 응답 행 없음 | 연보 폴백 실패: 주민등록인구: HTTP_ERROR (returnReasonCode 04): HTTP 에러",
           "staleAsOf": null,
           "source": "행정안전부 통계연보 지역별 주민등록인구(시도 단위 연말 인구)",
           "level": "error"
@@ -197,8 +197,8 @@
         },
         "apt": {
           "score": 100,
-          "medianManwon": 40650,
-          "dealCount": 284,
+          "medianManwon": 41100,
+          "dealCount": 288,
           "period": "202611",
           "status": "live",
           "error": null,
@@ -230,7 +230,7 @@
           "prevYear": null,
           "month": null,
           "prevMonth": null,
-          "error": "시군구 월별 인구 202608(lv=3, stdgCd=4159000000): 요청 시간 초과 (20초) | 연보 폴백 실패: 주민등록인구: HTTP_ERROR (returnReasonCode 04): HTTP 에러",
+          "error": "시군구 월별 인구: 유효한 월 없음 — 202611: 모든 조회 패턴 실패 — lv6-gu: 응답 행 없음 | lv2-gu: 응답 행 없음 | lv2-nationwide: 응답 행 없음 | lv2-sido: 응답 행 없음 | lv3-gu: 응답 행 없음 || 202610: 모든 조회 패턴 실패 — lv6-gu: 응답 행 없음 | lv2-gu: 응답 행 없음 | lv2-nationwide: 응답 행 없음 | lv2-sido: 응답 행 없음 | lv3-gu: 응답 행 없음 || 202609: 모든 조회 패턴 실패 — lv6-gu: 응답 행 없음 | lv2-gu: 응답 행 없음 | lv2-nationwide: 응답 행 없음 | lv2-sido: 응답 행 없음 | lv3-gu: 응답 행 없음 || 202608: 모든 조회 패턴 실패 — lv6-gu: 응답 행 없음 | lv2-gu: 응답 행 없음 | lv2-nationwide: 응답 행 없음 | lv2-sido: 응답 행 없음 | lv3-gu: 응답 행 없음 | 연보 폴백 실패: 주민등록인구: HTTP_ERROR (returnReasonCode 04): HTTP 에러",
           "staleAsOf": null,
           "source": "행정안전부 통계연보 지역별 주민등록인구(시도 단위 연말 인구)",
           "level": "error"
@@ -262,8 +262,8 @@
         },
         "apt": {
           "score": 100,
-          "medianManwon": 19250,
-          "dealCount": 570,
+          "medianManwon": 19700,
+          "dealCount": 573,
           "period": "202611",
           "status": "live",
           "error": null,
@@ -297,7 +297,7 @@
           "prevYear": null,
           "month": null,
           "prevMonth": null,
-          "error": "시군구 월별 인구 202608(lv=3, stdgCd=4159000000): 요청 시간 초과 (20초) | 연보 폴백 실패: 주민등록인구: HTTP_ERROR (returnReasonCode 04): HTTP 에러",
+          "error": "시군구 월별 인구: 유효한 월 없음 — 202611: 모든 조회 패턴 실패 — lv6-gu: 응답 행 없음 | lv2-gu: 응답 행 없음 | lv2-nationwide: 응답 행 없음 | lv2-sido: 응답 행 없음 | lv3-gu: 응답 행 없음 || 202610: 모든 조회 패턴 실패 — lv6-gu: 응답 행 없음 | lv2-gu: 응답 행 없음 | lv2-nationwide: 응답 행 없음 | lv2-sido: 응답 행 없음 | lv3-gu: 응답 행 없음 || 202609: 모든 조회 패턴 실패 — lv6-gu: 응답 행 없음 | lv2-gu: 응답 행 없음 | lv2-nationwide: 응답 행 없음 | lv2-sido: 응답 행 없음 | lv3-gu: 응답 행 없음 || 202608: 모든 조회 패턴 실패 — lv6-gu: 응답 행 없음 | lv2-gu: 응답 행 없음 | lv2-nationwide: 응답 행 없음 | lv2-sido: 응답 행 없음 | lv3-gu: 응답 행 없음 | 연보 폴백 실패: 주민등록인구: HTTP_ERROR (returnReasonCode 04): HTTP 에러",
           "staleAsOf": null,
           "source": "행정안전부 통계연보 지역별 주민등록인구(시도 단위 연말 인구)",
           "level": "error"
@@ -331,8 +331,8 @@
         },
         "apt": {
           "score": 100,
-          "medianManwon": 27400,
-          "dealCount": 872,
+          "medianManwon": 27000,
+          "dealCount": 878,
           "period": "202611",
           "status": "live",
           "error": null,
@@ -363,7 +363,7 @@
           "prevYear": null,
           "month": null,
           "prevMonth": null,
-          "error": "시군구 월별 인구 202608(lv=3, stdgCd=4159000000): 요청 시간 초과 (20초) | 연보 폴백 실패: 주민등록인구: HTTP_ERROR (returnReasonCode 04): HTTP 에러",
+          "error": "시군구 월별 인구: 유효한 월 없음 — 202611: 모든 조회 패턴 실패 — lv6-gu: 응답 행 없음 | lv2-gu: 응답 행 없음 | lv2-nationwide: 응답 행 없음 | lv2-sido: 응답 행 없음 | lv3-gu: 응답 행 없음 || 202610: 모든 조회 패턴 실패 — lv6-gu: 응답 행 없음 | lv2-gu: 응답 행 없음 | lv2-nationwide: 응답 행 없음 | lv2-sido: 응답 행 없음 | lv3-gu: 응답 행 없음 || 202609: 모든 조회 패턴 실패 — lv6-gu: 응답 행 없음 | lv2-gu: 응답 행 없음 | lv2-nationwide: 응답 행 없음 | lv2-sido: 응답 행 없음 | lv3-gu: 응답 행 없음 || 202608: 모든 조회 패턴 실패 — lv6-gu: 응답 행 없음 | lv2-gu: 응답 행 없음 | lv2-nationwide: 응답 행 없음 | lv2-sido: 응답 행 없음 | lv3-gu: 응답 행 없음 | 연보 폴백 실패: 주민등록인구: HTTP_ERROR (returnReasonCode 04): HTTP 에러",
           "staleAsOf": null,
           "source": "행정안전부 통계연보 지역별 주민등록인구(시도 단위 연말 인구)",
           "level": "error"
@@ -426,7 +426,7 @@
           "prevYear": null,
           "month": null,
           "prevMonth": null,
-          "error": "시군구 월별 인구 202608(lv=3, stdgCd=4159000000): 요청 시간 초과 (20초) | 연보 폴백 실패: 주민등록인구: HTTP_ERROR (returnReasonCode 04): HTTP 에러",
+          "error": "시군구 월별 인구: 유효한 월 없음 — 202611: 모든 조회 패턴 실패 — lv6-gu: 응답 행 없음 | lv2-gu: 응답 행 없음 | lv2-nationwide: 응답 행 없음 | lv2-sido: 응답 행 없음 | lv3-gu: 응답 행 없음 || 202610: 모든 조회 패턴 실패 — lv6-gu: 응답 행 없음 | lv2-gu: 응답 행 없음 | lv2-nationwide: 응답 행 없음 | lv2-sido: 응답 행 없음 | lv3-gu: 응답 행 없음 || 202609: 모든 조회 패턴 실패 — lv6-gu: 응답 행 없음 | lv2-gu: 응답 행 없음 | lv2-nationwide: 응답 행 없음 | lv2-sido: 응답 행 없음 | lv3-gu: 응답 행 없음 || 202608: 모든 조회 패턴 실패 — lv6-gu: 응답 행 없음 | lv2-gu: 응답 행 없음 | lv2-nationwide: 응답 행 없음 | lv2-sido: 응답 행 없음 | lv3-gu: 응답 행 없음 | 연보 폴백 실패: 주민등록인구: HTTP_ERROR (returnReasonCode 04): HTTP 에러",
           "staleAsOf": null,
           "source": "행정안전부 통계연보 지역별 주민등록인구(시도 단위 연말 인구)",
           "level": "error"
@@ -489,7 +489,7 @@
           "prevYear": null,
           "month": null,
           "prevMonth": null,
-          "error": "시군구 월별 인구 202608(lv=3, stdgCd=4159000000): 요청 시간 초과 (20초) | 연보 폴백 실패: 주민등록인구: HTTP_ERROR (returnReasonCode 04): HTTP 에러",
+          "error": "시군구 월별 인구: 유효한 월 없음 — 202611: 모든 조회 패턴 실패 — lv6-gu: 응답 행 없음 | lv2-gu: 응답 행 없음 | lv2-nationwide: 응답 행 없음 | lv2-sido: 응답 행 없음 | lv3-gu: 응답 행 없음 || 202610: 모든 조회 패턴 실패 — lv6-gu: 응답 행 없음 | lv2-gu: 응답 행 없음 | lv2-nationwide: 응답 행 없음 | lv2-sido: 응답 행 없음 | lv3-gu: 응답 행 없음 || 202609: 모든 조회 패턴 실패 — lv6-gu: 응답 행 없음 | lv2-gu: 응답 행 없음 | lv2-nationwide: 응답 행 없음 | lv2-sido: 응답 행 없음 | lv3-gu: 응답 행 없음 || 202608: 모든 조회 패턴 실패 — lv6-gu: 응답 행 없음 | lv2-gu: 응답 행 없음 | lv2-nationwide: 응답 행 없음 | lv2-sido: 응답 행 없음 | lv3-gu: 응답 행 없음 | 연보 폴백 실패: 주민등록인구: HTTP_ERROR (returnReasonCode 04): HTTP 에러",
           "staleAsOf": null,
           "source": "행정안전부 통계연보 지역별 주민등록인구(시도 단위 연말 인구)",
           "level": "error"
@@ -552,7 +552,7 @@
           "prevYear": null,
           "month": null,
           "prevMonth": null,
-          "error": "시군구 월별 인구 202608(lv=3, stdgCd=4159000000): 요청 시간 초과 (20초) | 연보 폴백 실패: 주민등록인구: HTTP_ERROR (returnReasonCode 04): HTTP 에러",
+          "error": "시군구 월별 인구: 유효한 월 없음 — 202611: 모든 조회 패턴 실패 — lv6-gu: 응답 행 없음 | lv2-gu: 응답 행 없음 | lv2-nationwide: 응답 행 없음 | lv2-sido: 응답 행 없음 | lv3-gu: 응답 행 없음 || 202610: 모든 조회 패턴 실패 — lv6-gu: 응답 행 없음 | lv2-gu: 응답 행 없음 | lv2-nationwide: 응답 행 없음 | lv2-sido: 응답 행 없음 | lv3-gu: 응답 행 없음 || 202609: 모든 조회 패턴 실패 — lv6-gu: 응답 행 없음 | lv2-gu: 응답 행 없음 | lv2-nationwide: 응답 행 없음 | lv2-sido: 응답 행 없음 | lv3-gu: 응답 행 없음 || 202608: 모든 조회 패턴 실패 — lv6-gu: 응답 행 없음 | lv2-gu: 응답 행 없음 | lv2-nationwide: 응답 행 없음 | lv2-sido: 응답 행 없음 | lv3-gu: 응답 행 없음 | 연보 폴백 실패: 주민등록인구: HTTP_ERROR (returnReasonCode 04): HTTP 에러",
           "staleAsOf": null,
           "source": "행정안전부 통계연보 지역별 주민등록인구(시도 단위 연말 인구)",
           "level": "error"
@@ -615,7 +615,7 @@
           "prevYear": null,
           "month": null,
           "prevMonth": null,
-          "error": "시군구 월별 인구 202608(lv=3, stdgCd=4159000000): 요청 시간 초과 (20초) | 연보 폴백 실패: 주민등록인구: HTTP_ERROR (returnReasonCode 04): HTTP 에러",
+          "error": "시군구 월별 인구: 유효한 월 없음 — 202611: 모든 조회 패턴 실패 — lv6-gu: 응답 행 없음 | lv2-gu: 응답 행 없음 | lv2-nationwide: 응답 행 없음 | lv2-sido: 응답 행 없음 | lv3-gu: 응답 행 없음 || 202610: 모든 조회 패턴 실패 — lv6-gu: 응답 행 없음 | lv2-gu: 응답 행 없음 | lv2-nationwide: 응답 행 없음 | lv2-sido: 응답 행 없음 | lv3-gu: 응답 행 없음 || 202609: 모든 조회 패턴 실패 — lv6-gu: 응답 행 없음 | lv2-gu: 응답 행 없음 | lv2-nationwide: 응답 행 없음 | lv2-sido: 응답 행 없음 | lv3-gu: 응답 행 없음 || 202608: 모든 조회 패턴 실패 — lv6-gu: 응답 행 없음 | lv2-gu: 응답 행 없음 | lv2-nationwide: 응답 행 없음 | lv2-sido: 응답 행 없음 | lv3-gu: 응답 행 없음 | 연보 폴백 실패: 주민등록인구: HTTP_ERROR (returnReasonCode 04): HTTP 에러",
           "staleAsOf": null,
           "source": "행정안전부 통계연보 지역별 주민등록인구(시도 단위 연말 인구)",
           "level": "error"
@@ -678,7 +678,7 @@
           "prevYear": null,
           "month": null,
           "prevMonth": null,
-          "error": "시군구 월별 인구 202608(lv=3, stdgCd=4159000000): 요청 시간 초과 (20초) | 연보 폴백 실패: 주민등록인구: HTTP_ERROR (returnReasonCode 04): HTTP 에러",
+          "error": "시군구 월별 인구: 유효한 월 없음 — 202611: 모든 조회 패턴 실패 — lv6-gu: 응답 행 없음 | lv2-gu: 응답 행 없음 | lv2-nationwide: 응답 행 없음 | lv2-sido: 응답 행 없음 | lv3-gu: 응답 행 없음 || 202610: 모든 조회 패턴 실패 — lv6-gu: 응답 행 없음 | lv2-gu: 응답 행 없음 | lv2-nationwide: 응답 행 없음 | lv2-sido: 응답 행 없음 | lv3-gu: 응답 행 없음 || 202609: 모든 조회 패턴 실패 — lv6-gu: 응답 행 없음 | lv2-gu: 응답 행 없음 | lv2-nationwide: 응답 행 없음 | lv2-sido: 응답 행 없음 | lv3-gu: 응답 행 없음 || 202608: 모든 조회 패턴 실패 — lv6-gu: 응답 행 없음 | lv2-gu: 응답 행 없음 | lv2-nationwide: 응답 행 없음 | lv2-sido: 응답 행 없음 | lv3-gu: 응답 행 없음 | 연보 폴백 실패: 주민등록인구: HTTP_ERROR (returnReasonCode 04): HTTP 에러",
           "staleAsOf": null,
           "source": "행정안전부 통계연보 지역별 주민등록인구(시도 단위 연말 인구)",
           "level": "error"
@@ -741,7 +741,7 @@
           "prevYear": null,
           "month": null,
           "prevMonth": null,
-          "error": "시군구 월별 인구 202608(lv=3, stdgCd=4159000000): 요청 시간 초과 (20초) | 연보 폴백 실패: 주민등록인구: HTTP_ERROR (returnReasonCode 04): HTTP 에러",
+          "error": "시군구 월별 인구: 유효한 월 없음 — 202611: 모든 조회 패턴 실패 — lv6-gu: 응답 행 없음 | lv2-gu: 응답 행 없음 | lv2-nationwide: 응답 행 없음 | lv2-sido: 응답 행 없음 | lv3-gu: 응답 행 없음 || 202610: 모든 조회 패턴 실패 — lv6-gu: 응답 행 없음 | lv2-gu: 응답 행 없음 | lv2-nationwide: 응답 행 없음 | lv2-sido: 응답 행 없음 | lv3-gu: 응답 행 없음 || 202609: 모든 조회 패턴 실패 — lv6-gu: 응답 행 없음 | lv2-gu: 응답 행 없음 | lv2-nationwide: 응답 행 없음 | lv2-sido: 응답 행 없음 | lv3-gu: 응답 행 없음 || 202608: 모든 조회 패턴 실패 — lv6-gu: 응답 행 없음 | lv2-gu: 응답 행 없음 | lv2-nationwide: 응답 행 없음 | lv2-sido: 응답 행 없음 | lv3-gu: 응답 행 없음 | 연보 폴백 실패: 주민등록인구: HTTP_ERROR (returnReasonCode 04): HTTP 에러",
           "staleAsOf": null,
           "source": "행정안전부 통계연보 지역별 주민등록인구(시도 단위 연말 인구)",
           "level": "error"
@@ -773,7 +773,7 @@
         "apt": {
           "score": 100,
           "medianManwon": 48250,
-          "dealCount": 526,
+          "dealCount": 530,
           "period": "202611",
           "status": "live",
           "error": null,

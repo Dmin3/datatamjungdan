@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-12-11T08:38:25.063Z",
+  "updatedAt": "2026-12-13T13:00:38.153Z",
   "status": "live",
   "file": "price.json",
   "project": "cart",
@@ -8,13 +8,13 @@
   "api": "https://apis.data.go.kr/B552845/perRegion/price",
   "note": "샘플: 종로구(sgg 1101) 품목코드 111, 최근 7일. 품목 코드표 확보 후 v2에서 품목별 확장.",
   "period": {
-    "from": "20261205",
-    "to": "20261211"
+    "from": "20261207",
+    "to": "20261213"
   },
   "region": "1101",
   "itemCode": "111",
-  "count": 20,
-  "averagePrice": 47411,
+  "count": 24,
+  "averagePrice": 48557,
   "minPrice": 12400,
   "maxPrice": 64038,
   "items": [
