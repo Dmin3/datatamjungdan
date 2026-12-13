@@ -1,0 +1,16 @@
+{
+  "description": "데이터탐정단 — 우리 동네 소멸 지수 · 우리 동네 수돗물 지수 (공공데이터)",
+  "engines": {
+    "node": ">=18"
+  },
+  "name": "datatamjungdan",
+  "private": true,
+  "scripts": {
+    "fetch-detector": "node scripts/fetch-live-data.js --only=detector",
+    "fetch-live": "node scripts/fetch-live-data.js",
+    "fetch-water": "node scripts/fetch-live-data.js --only=water",
+    "start": "node scripts/serve.js",
+    "test": "node scripts/test-pop-parser.js"
+  },
+  "version": "1.0.0"
+}

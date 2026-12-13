@@ -26,28 +26,38 @@ async function shareUrl(url,title){
   toast(ok?'링크 복사됨':'링크 복사에 실패했어요. 주소창 URL을 복사해주세요.');
 }
 function cardHTML(p){
-  const gauge = p.score!=null ? `<div class="gauge" data-live-gauge><i style="width:${p.score}%"></i></div><div style="font-size:13px;color:var(--muted)"><span data-live-label>예시 점수</span> <b style="color:var(--ink)" data-live-score>${p.score}점</b></div>` : '';
+  const gauge = p.score!=null ? `<div class="gauge" data-live-gauge><i style="width:${p.score}%"></i></div><div style="font-size:13px;color:var(--muted)"><span data-live-label>${p.scoreLabel || '예시 점수'}</span> <b style="color:var(--ink)" data-live-score>${p.score}점</b></div>` : '';
   const hook = p.hook ? `<p class="hook">“${p.hook}”</p>` : '';
   return `<article class="card reveal in" data-live-project="${p.id}"><div class="meta">${p.seriesName} · ${p.launch||''}</div><h3>${p.name}</h3>${hook}<p>${p.desc}</p>${gauge}<div class="foot"><span><span class="badge ${p.series}">${p.seriesName}</span> · ${p.status}</span><span class="card-actions"><button type="button" class="share-btn" data-share="${p.page}" data-title="${p.name} — 데이터탐정단" aria-label="${p.name} 공유하기">공유</button><a class="arrow" href="${p.page}">보기 →</a></span></div></article>`;
 }
 // ---- 실제 데이터 (data/live/*.json) — 없거나 실패하면 예시 그대로 둔다 ----
 // live 파일 스키마: {updatedAt, status:"live", project, averageScore?, score?, regions?, ...}
 // 점수가 있는 파일만 카드/히어로 점수를 바꾼다. status가 "live"가 아니면 건드리지 않는다.
-const LIVE_SCORE_FILES = { water: 'water.json', soil: 'soil.json', tidal: 'tidal.json', detector: 'detector.json' };
+const LIVE_SCORE_FILES = { water: 'water.json', detector: 'detector.json' };
 // 탐지기 실제 지역(없으면 data.js의 예시 REGIONS를 쓴다).
 let liveRegions = null;
 function applyDetectorLive(d) {
   if (!Array.isArray(d.regions) || !d.regions.length) return;
   liveRegions = d.regions.map((r, i) => ({ rank: i + 1, name: r.name, score: r.score, stage: r.stage, live: true }));
   const avg = typeof d.averageScore === 'number' ? d.averageScore : null;
-  const proof = document.querySelector('.hero .proof');
-  if (proof && avg !== null) {
-    const cells = proof.querySelectorAll('div');
-    const last = cells[cells.length - 1];
-    if (last) { const b = last.querySelector('b'); const s = last.querySelector('span'); if (b) b.textContent = avg; if (s) s.textContent = '전국 평균 · 실제 데이터'; }
+  const avgCell = document.querySelector('[data-detector-avg]');
+  if (avgCell && avg !== null) {
+    const b = avgCell.querySelector('b'); const s = avgCell.querySelector('span');
+    if (b) b.textContent = avg;
+    if (s) s.textContent = d.regions.length + '개 지역 평균 · 실제 데이터';
   }
   const note = document.querySelector('#search .sec-head p:last-child');
-  if (note) note.textContent = '아래는 실제 공공데이터로 계산한 12개 지역 점수입니다. 업데이트 ' + fmtDate(d.updatedAt) + '. 인구는 시도 추이(대용), 학교·상가·집값은 지역별 실측입니다.';
+  if (note) {
+    // 인구 신호 수준은 배치 결과(regions[].signals.population.level)를 그대로 따른다.
+    // 수집 실패(error/missing)면 반영됐다고 쓰지 않는다.
+    const levels = d.regions.map(r => r.signals && r.signals.population && r.signals.population.level);
+    let popText = '인구 신호는 수집에 실패해 아직 점수에 반영되지 않았습니다.';
+    if (levels.length && levels.every(l => l === 'real')) popText = '인구는 시·군·구 월별 실측(전년 동월 대비)입니다.';
+    else if (levels.some(l => l === 'real')) popText = '인구는 일부 지역만 시·군·구 월별 실측이 반영됐습니다.';
+    else if (levels.some(l => l === 'real-sido')) popText = '인구는 시도 단위 연말 인구 추이(대용)입니다.';
+    else if (levels.some(l => l === 'stale')) popText = '인구는 이전 실행의 추이를 재사용했습니다.';
+    note.textContent = '아래는 실제 공공데이터로 계산한 ' + d.regions.length + '개 지역 점수입니다. 업데이트 ' + fmtDate(d.updatedAt) + '. 학교·상가·집값은 지역별 실측이고, ' + popText;
+  }
   const q = document.getElementById('q');
   renderRegions(q ? q.value.trim() : '');
 }
@@ -66,9 +76,14 @@ function applyLiveScore(projectId, score, updatedAt){
     const em = hero.querySelector('h2 em');
     const micro = hero.querySelector('.micro');
     const g = hero.querySelector('.gauge i');
+    const note = hero.querySelector('p:not(.micro)');
     if (em) em.textContent = score + '점';
     if (micro) micro.textContent = '실제 데이터 · 업데이트 ' + fmtDate(updatedAt);
     if (g) g.style.width = score + '%';
+    if (note) note.textContent = '실제 공공데이터로 계산한 점수입니다. 월 1회 배치로 갱신됩니다.';
+  });
+  document.querySelectorAll(`[data-live-note="${projectId}"]`).forEach(note => {
+    note.innerHTML = '이 페이지의 점수는 실제 공공데이터로 계산했습니다(업데이트 ' + fmtDate(updatedAt) + '). 월 1회 배치로 갱신됩니다. 출처: data.go.kr';
   });
 }
 function liveBoxHTML(d){
@@ -122,7 +137,7 @@ function renderCards(filter){
   if(sort==='score') list=list.slice().sort((a,b)=>(b.score||0)-(a.score||0));
   else list=list.slice().sort((a,b)=>a.rank-b.rank);
   el.innerHTML=list.map(cardHTML).join('');
-  const n=document.getElementById('count'); if(n) n.textContent=list.length+'개 프로젝트';
+  const n=document.getElementById('count'); if(n) n.textContent=list.length+'개 지수';
 }
 function renderSeriesList(seriesId){
   const el=document.getElementById('series-cards'); if(!el) return;
@@ -137,7 +152,7 @@ function renderRegions(filter) {
   const list = document.getElementById('regions');
   if (!list) return;
   const rows = (liveRegions || REGIONS).filter(r => !filter || r.name.includes(filter));
-  list.innerHTML = rows.length ? rows.map(r => `<tr><td>${r.rank}위</td><td><b>${r.name}</b></td><td>${r.score}점</td><td>${r.stage}</td></tr>`).join('') : '<tr><td colspan="4">해당 지역이 없습니다. (실제 데이터 연결 후 전체 167개 시·군·구를 검색할 수 있습니다)</td></tr>';
+  list.innerHTML = rows.length ? rows.map(r => `<tr><td>${r.rank}위</td><td><b>${r.name}</b></td><td>${r.score}점</td><td>${r.stage}</td></tr>`).join('') : '<tr><td colspan="4">해당 지역이 없습니다. (현재 측정 지역 12곳만 검색할 수 있습니다)</td></tr>';
 }
 document.addEventListener('DOMContentLoaded',()=>{
   document.querySelectorAll('.chip').forEach(c=>c.addEventListener('click',()=>{

@@ -278,3 +278,59 @@
 3. og:image — no share preview image yet; add a branded image and `og:image` tags if a preview thumbnail is wanted.
 4. Real interactive tools per project (e.g. working pill finder, welfare matcher) — detail pages currently describe the experience with example results; the only working interactive tools are the detector search + calculator.
 5. School Info (`SCHOOL_INFO_KEY` separate secret) and VWorld #10 용도별건물정보 (signup suspended) — not in this batch.
+
+## 2026-12-13 밤 — 지수 2개로 정리 + 로컬 테스트 환경
+
+사용자 결정: 점수 시리즈만, 그중 우리 동네 소멸 지수(사라지는 동네 탐지기)와
+우리 동네 수돗물 지수 2개만 남긴다. 탐정/예보/매칭 시리즈와
+내땅작물·갯벌·건물안전은 사이트에서 제거. 작업 방식 변경: 배포 전에
+로컬호스트로 웹을 켜서 API를 붙이고 테스트한 뒤 빠르게 고쳐 배포한다.
+전체 워크플로(5~10분)를 추측마다 돌리지 않는다.
+
+### 제거/유지
+- 유지: `index.html`(지수 2개 허브로 재작성), `detector.html`(우리 동네 소멸 지수),
+  `project-water.html`(우리 동네 수돗물 지수), `app.js`, `data.js`(프로젝트 2개만),
+  `styles.css`, `vercel.json`, `scripts/fetch-live-data.js`, 워크플로 파일(미수정),
+  `data/live/`(미수정 — 운영 배치가 소유).
+- 제거: score/detective/forecast/matching + project-* 17개 = 21개 페이지를
+  홈 리다이렉트 스텁(noindex + meta refresh + canonical)으로 교체.
+  push_files가 파일 삭제를 지원하지 않고, 이미 공유된 링크가 깨지지 않게 하기 위함.
+  네비게이션은 허브/소멸 지수/수돗물 지수 3개만 남겼다.
+- 정직한 표기: 수돗물 실제 100점(2026-11, 측정 5곳, 화성시 제외),
+  소멸 지수 평균 75점·12개 지역·인구 미반영 명시, 승인 API 13개.
+  운영 detector.json/water.json 실측값과 대조해 정적 표기가 일치함을 확인했다.
+
+### 로컬 테스트 환경
+- `scripts/serve.js` + `package.json`: `npm start` → http://localhost:4173
+  (의존성 없음, cleanUrls 동작, .env 서빙 차단, no-store).
+- `scripts/fetch-live-data.js`: 로컬 `.env` 자동 로드(환경변수 우선, 키 미출력),
+  `--only=detector`/`--only=water` 부분 실행, --only 시 기존 매니페스트 병합,
+  키 없으면 안내와 함께 종료 코드 2. `.env.example` 추가, `.gitignore`에 `.env` 처리.
+- 로컬 사용법은 README에 기록.
+
+### 로컬 검증 (2026-12-13)
+- 테스트 사본(/tmp)에 운영 data/live JSON을 복사해 서버 실행:
+  /, /detector, /project-water, 스텁 페이지, data/live/*.json 전부 200,
+  /.env 404, 없는 페이지 404.
+- DOM 스텁 하네스로 app.js 실행: 카드 정확히 2개, 제거 프로젝트 없음,
+  인구 미반영 표기, live 수돗물 100점/탐지기 75점 적용, 지역표 실제 12곳 — 전부 PASS, 에러 없음.
+- 키 없이 `node scripts/fetch-live-data.js --only=detector` → 종료 코드 2 + .env 안내 확인.
+  더미 .env로는 키 검사를 통과해 수집기 이름 오류까지 진행됨을 확인(실제 키 미사용).
+
+### 인구 API 파서 버그 확정·수정 (run #15 원시응답)
+- 원인: 인구 API 실제 봉투는 {"Response":{"head":{resultCode:"0",
+  totalCount:"120"},"items":{"item":[...]}}} 로 Response가 대문자였다.
+  API는 데이터를 주고 있었다(lv3-real 120행·새솔동 27,171명, lv2-real
+  55행·stdgNm "" 집계 행, lv6-gu 패딩 코드 1행 1,002,350명).
+  기존 파서가 소문자 response만 봐서 "응답 행 없음 totalCount=0" 처리.
+  stdgCd 값의 문제가 아니었다.
+- 수정: 봉투 키 전부 대소문자 무관 조회(pickCI), head.totalCount 읽기,
+  행 코드 admmCd 없을 때 stdgCd 접두사 폴백(lv6-real 1행 매칭 실패 대응),
+  화성 프로브 합계 하한 50만(실측 1,002,350 — 구/동 부분 합계 채택 방지).
+- 판단: 패턴 순서 lv6-real → lv3-real → lv2-real 유지. lv3 읍면동
+  120행 합산(2페이지)과 lv2 경기도 55행 중 화성 4구 집계 합산 둘 다
+  코드 기준으로 올바르게 동작한다. 검증 기준(행 수 상한 5,000,
+  합계 500~2,000,000)은 실제 응답(120/55/1행, 합계 약 100만)과 맞는다.
+- 로컬 테스트: scripts/test-pop-parser.js (`npm test`, 키 불필요).
+  위 원시응답 구조 픽스처 13개 검사 전부 통과. 전체 워크플로는 돌리지
+  않았고, 인구 live 여부는 다음 전체 실행 전까지 확정하지 않는다.

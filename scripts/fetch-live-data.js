@@ -11,12 +11,31 @@
 //   run #13 교훈) 이전 live가 없을 때만 status:"error" 스텁을 쓴다.
 //   사이트는 error/누락 시 예시로 폴백한다.
 // - 호출량은 월 1회 약 20회로, 개발계정 일 10,000회 한도 안에 충분히 들어간다.
+// - 로컬 테스트: .env에 DATA_GO_KR_KEY/SCHOOL_INFO_KEY를 넣고
+//   `npm run fetch-detector` 처럼 --only로 일부 수집기만 빠르게 돌린다.
+//   배포 전 로컬에서 먼저 검증하고, 확인된 뒤에만 전체 워크플로를 돌린다.
 // - 테스트용: DATA_GO_KR_API_BASE 환경변수로 베이스 URL을 바꿀 수 있다
 //   (기본값 https://apis.data.go.kr). 로컬 목 서버로 파이프라인 검증용이다.
 'use strict';
 
 const fs = require('fs');
 const path = require('path');
+
+// 로컬 테스트용 .env 로더 (의존성 없음). GitHub Actions에서는 Secrets가
+// 환경변수로 들어오므로 .env가 없어도 된다. 이미 설정된 환경변수는 덮지 않는다.
+// .env는 .gitignore 처리돼 있으며, 키 값은 로그에 찍지 않는다.
+(function loadDotEnv() {
+  try {
+    const envPath = path.join(__dirname, '..', '.env');
+    if (!fs.existsSync(envPath)) return;
+    for (const line of fs.readFileSync(envPath, 'utf8').split(/\r?\n/)) {
+      const m = line.match(/^\s*([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*)\s*$/);
+      if (!m || line.trim().startsWith('#')) continue;
+      const value = m[2].replace(/^["']|["']$/g, '');
+      if (value && !process.env[m[1]]) process.env[m[1]] = value;
+    }
+  } catch (e) { /* .env 읽기 실패는 무시 — 키 없으면 main에서 명확히 종료한다 */ }
+})();
 
 const API_BASE = process.env.DATA_GO_KR_API_BASE || 'https://apis.data.go.kr';
 const KEY = process.env.DATA_GO_KR_KEY || '';
@@ -199,6 +218,13 @@ async function fetchText(url, params, label, timeoutMs = FETCH_TIMEOUT_MS) {
 }
 // JSON 봉투 파싱. 표준 data.go.kr 봉투는
 // {response:{header:{resultCode},body:{items:{item:[...]},totalCount}}}이지만,
+// ⚠️ run #15 (2026-12-13) 원시응답 캡처로 확정: 인구 API 실제 봉투는
+// {"Response":{"head":{"resultCode":"0","totalCount":"120",...},
+// "items":{"item":[...]}}} 로 Response가 대문자다. API는 실제로 데이터를
+// 주고 있었다(lv3-real totalCount 120·새솔동 27,171명, lv2-real 55행,
+// lv6-gu 패딩 코드 1행 1,002,350명). 기존 파서가 소문자 response만 봐서
+// 행을 못 찾고 "응답 행 없음 totalCount=0"으로 처리했다 — stdgCd 값의
+// 문제가 아니었다. 그래서 봉투 키는 전부 대소문자 무관하게 찾는다.
 // 주민등록 인구 API(1741000/stdgSexdAgePpltn, 제공처 rdoa.jumin.go.kr)의
 // 공식 스펙 resList는 head + items뿐이다(body/header가 없다). 즉 실제
 // 응답은 {head:{resultCode,totalCount,...},items:{item:[...]}} 또는
@@ -208,40 +234,55 @@ async function fetchText(url, params, label, timeoutMs = FETCH_TIMEOUT_MS) {
 // 모든 패턴이 빈 행이었던 가장 그럴듯한 원인. lv2-nationwide처럼
 // stdgCd를 안 보낸 패턴까지 빈 행이었으므로 stdgCd 패딩 문제만으로는
 // 설명이 안 된다). 그래서 head/header, body/items의 모든 조합을 받는다.
+// 봉투 키를 대소문자 무관하게 찾는다 (Response/response, Items/items 등).
+function pickCI(obj, name) {
+  if (!obj || typeof obj !== 'object') return undefined;
+  if (obj[name] !== undefined) return obj[name];
+  const lower = name.toLowerCase();
+  const key = Object.keys(obj).find((k) => k.toLowerCase() === lower);
+  return key ? obj[key] : undefined;
+}
 function extractJsonItems(container) {
   if (!container || typeof container !== 'object') return [];
   if (Array.isArray(container)) return container;
-  const items = container.items;
+  const items = pickCI(container, 'items');
   if (Array.isArray(items)) return items;
   if (items && typeof items === 'object') {
-    if (Array.isArray(items.item)) return items.item;
-    if (items.item && typeof items.item === 'object') return [items.item];
+    const item = pickCI(items, 'item');
+    if (Array.isArray(item)) return item;
+    if (item && typeof item === 'object') return [item];
     // items가 숫자 키 객체인 경우
     const vals = Object.values(items).filter((v) => v && typeof v === 'object');
     if (vals.length && vals.every((v) => !Array.isArray(v))) return vals;
   }
-  if (Array.isArray(container.item)) return container.item;
-  if (container.item && typeof container.item === 'object') return [container.item];
-  if (Array.isArray(container.list)) return container.list;
+  const item = pickCI(container, 'item');
+  if (Array.isArray(item)) return item;
+  if (item && typeof item === 'object') return [item];
+  const list = pickCI(container, 'list');
+  if (Array.isArray(list)) return list;
   return [];
 }
 function parseJsonEnvelope(data) {
   if (Array.isArray(data)) return { items: data, totalCount: data.length, resultCode: '00', resultMsg: '' };
   const root = (data && typeof data === 'object') ? data : {};
-  const resp = (root.response && typeof root.response === 'object') ? root.response : root;
-  const head = resp.head || resp.header || root.head || root.header || {};
-  const body = (resp.body && typeof resp.body === 'object') ? resp.body : resp;
+  const respRaw = pickCI(root, 'response');
+  const resp = (respRaw && typeof respRaw === 'object') ? respRaw : root;
+  const head = pickCI(resp, 'head') || pickCI(resp, 'header')
+    || pickCI(root, 'head') || pickCI(root, 'header') || {};
+  const bodyRaw = pickCI(resp, 'body');
+  const body = (bodyRaw && typeof bodyRaw === 'object') ? bodyRaw : resp;
   let items = extractJsonItems(body);
   if (!items.length && body !== resp) items = extractJsonItems(resp);
   if (!items.length && resp !== root) items = extractJsonItems(root);
-  const totalRaw = head.totalCount ?? body.totalCount ?? resp.totalCount ?? root.totalCount;
+  const totalRaw = pickCI(head, 'totalCount') ?? pickCI(body, 'totalCount')
+    ?? pickCI(resp, 'totalCount') ?? pickCI(root, 'totalCount');
   const totalCount = totalRaw === undefined || totalRaw === null || totalRaw === ''
     ? items.length : (parseInt(totalRaw, 10) || 0);
   return {
     items,
     totalCount,
-    resultCode: String(head.resultCode ?? head.resultcode ?? root.resultCode ?? '00'),
-    resultMsg: head.resultMsg || root.resultMsg || '',
+    resultCode: String(pickCI(head, 'resultCode') ?? pickCI(root, 'resultCode') ?? '00'),
+    resultMsg: pickCI(head, 'resultMsg') || pickCI(root, 'resultMsg') || '',
   };
 }
 // resultCode 실패도 HTTP 상태·resultMsg·원시응답 첫 500자(키 마스킹)를
@@ -844,7 +885,15 @@ function monthlyPopRowFields(row) {
   const keys = Object.keys(row);
   const find = (...res) => keys.find((k) => res.some((re) => re.test(k)));
   const codeKey = find(/^admmCd$/i, /행정기관코드/);
-  const codeRaw = codeKey ? String(row[codeKey]).replace(/[^0-9]/g, '') : '';
+  let codeRaw = codeKey ? String(row[codeKey]).replace(/[^0-9]/g, '') : '';
+  // admmCd가 비어 있는 행은 stdgCd(법정동코드) 접두사로 매칭한다.
+  // run #15 lv6-real은 행 1개가 왔는데도 매칭에 실패했다 — 코드 필드가
+  // 비었거나 예상과 달랐을 가능성을 폴백으로 흡수한다.
+  if (codeRaw.length < 5) {
+    const stdgKey = find(/^stdgCd$/i, /법정동코드/);
+    const stdgRaw = stdgKey ? String(row[stdgKey]).replace(/[^0-9]/g, '') : '';
+    if (stdgRaw.length >= 5) codeRaw = stdgRaw;
+  }
   const totalKey = find(/^totNmprCnt$/i) || find(/^totPpltnCo$/i, /총인구수/) || find(/^ppltnCo$/i) || find(/^계$/);
   const monthKey = find(/^statsYm$/i, /통계년월|srchYm|stdrYm|기준연월|crtrYm/i);
   return {
@@ -1124,6 +1173,11 @@ async function probeMonthlyPopPattern(yyyymm, deadline, slowPatterns = new Set()
     const cache = new Map();
     const total = await monthlyPopTotalForRegion(yyyymm, probe, pattern, cache, deadline);
     if (!validRegionTotal(total)) throw new Error(`검증 실패: ${probe.name} 합계 ${total}이 합리적 범위를 벗어남`);
+    // 프로브 지역 화성시 실측 합계는 1,002,350명이다(run #15 lv6-gu 1행).
+    // 구 하나(≈25만)나 동 하나의 부분 합계가 패턴으로 채택되는 것을 막기
+    // 위해 프로브에만 하한 50만을 둔다. lv3 읍면동 합산·lv2 4구 집계·
+    // lv6 구별 합산 모두 정상이면 100만 안팎이 나와야 한다.
+    if (total < 500000) throw new Error(`검증 실패: ${probe.name} 합계 ${total} — 부분 합계(구/동 단위) 의심`);
     return { pattern, cache, probeTotal: total, probeRegion: probe.name };
   }));
   const errors = [...skipped];
@@ -1685,6 +1739,13 @@ function writeCollectorFailure(file, msg, updatedAt, outDir = OUT_DIR) {
 async function runCollectors(collectors = COLLECTORS, updatedAt = new Date().toISOString(), outDir = OUT_DIR) {
   fs.mkdirSync(outDir, { recursive: true });
   const manifest = { updatedAt, source: 'data.go.kr', files: {} };
+  // --only 로컬 테스트가 기존 매니페스트의 다른 파일 항목을 지우지 않게 병합한다.
+  if (collectors.length < COLLECTORS.length) {
+    try {
+      const prev = JSON.parse(fs.readFileSync(path.join(outDir, 'index.json'), 'utf8'));
+      if (prev && prev.files) manifest.files = { ...prev.files };
+    } catch (e) { /* 기존 매니페스트 없음 */ }
+  }
   let waterLive = false;
   for (const meta of collectors) {
     const label = meta.collect.name;
@@ -1724,15 +1785,31 @@ async function runCollectors(collectors = COLLECTORS, updatedAt = new Date().toI
 
 async function main() {
   if (!KEY) {
-    console.error('ERROR: DATA_GO_KR_KEY 환경변수가 없습니다. GitHub Secrets에 data.go.kr Decoding 키를 DATA_GO_KR_KEY로 등록하고 다시 실행하세요.');
+    console.error('ERROR: DATA_GO_KR_KEY가 없습니다.');
+    console.error('  로컬: cp .env.example .env 후 .env에 data.go.kr Decoding 키를 넣으세요 (.env는 GitHub에 올라가지 않습니다).');
+    console.error('  GitHub Actions: Secrets에 DATA_GO_KR_KEY를 등록하세요.');
     process.exit(2);
   }
+  // 로컬 빠른 테스트: --only=detector / --only=water,detector 처럼 일부 수집기만 실행.
+  // 전체 워크플로를 돌리지 않고 파라미터를 빠르게 검증하기 위한 것이다.
+  const onlyArg = process.argv.find((a) => a.startsWith('--only='));
+  let collectors = COLLECTORS;
+  if (onlyArg) {
+    const wanted = onlyArg.slice('--only='.length).split(',').map((x) => x.trim()).filter(Boolean);
+    collectors = COLLECTORS.filter((c) => wanted.includes(c.file.replace(/\.json$/, '')) || wanted.includes(c.file));
+    if (!collectors.length) {
+      console.error(`ERROR: --only=${wanted.join(',')} 에 맞는 수집기가 없습니다. 가능한 값: ${COLLECTORS.map((c) => c.file.replace(/\.json$/, '')).join(', ')}`);
+      process.exit(2);
+    }
+    console.log(`--only 모드: ${collectors.map((c) => c.file).join(', ')} 만 수집합니다.`);
+  }
   const updatedAt = new Date().toISOString();
-  const { waterLive } = await runCollectors(COLLECTORS, updatedAt, OUT_DIR);
+  const { waterLive } = await runCollectors(collectors, updatedAt, OUT_DIR);
   console.log(`DONE updatedAt=${updatedAt} waterLive=${waterLive}`);
-  if (!waterLive) { console.error('ERROR: 수돗물 점수가 live가 아니므로 종료 코드 1'); process.exit(1); }
+  const ranWater = collectors.some((c) => c.file === 'water.json');
+  if (ranWater && !waterLive) { console.error('ERROR: 수돗물 점수가 live가 아니므로 종료 코드 1'); process.exit(1); }
 }
 
 if (require.main === module) main();
 
-module.exports = { parseJsonEnvelope, extractJsonItems, rawSnippet, fetchJson, WATER_TIMEOUT_MS, scoreWater, scoreSoil, scoreTide, median, parseXmlItems, num, findLatestWaterMonth, scorePopTrend, scoreLogScale, detectorStage, sidoTrend, popRowFields, DETECTOR_REGIONS, fetchSchoolCount, fetchSchoolRegion, collectPopulation, collectDetector, collectMonthlyPopulation, monthlyPopRowFields, aggregateMonthlyPop, matchMonthlyPopToRegions, ymShift, xmlGatewayError, isSchoolSuccessCode, fetchWithTimeout, isTimeoutError, FETCH_TIMEOUT_MS, COLLECTOR_TIMEOUT_MS, DETECTOR_COLLECTOR_TIMEOUT_MS, COLLECTORS, runCollectors, writeCollectorFailure, readPreviousLive, writeJsonAtomic, POP_TIMEOUT_MS, MONTHLY_POP_DEADLINE_MS, MONTHLY_POP_PATTERNS, validRegionTotal, fetchMonthlyPopItems, monthlyPopTotalForRegion, probeMonthlyPopPattern, shortPopSummary, popPrefixes, regionTotalFromAgg, stripRawSnippet, resultCodeError, monthlyPopTotalWithFallback };
+module.exports = { parseJsonEnvelope, extractJsonItems, pickCI, rawSnippet, fetchJson, WATER_TIMEOUT_MS, scoreWater, scoreSoil, scoreTide, median, parseXmlItems, num, findLatestWaterMonth, scorePopTrend, scoreLogScale, detectorStage, sidoTrend, popRowFields, DETECTOR_REGIONS, fetchSchoolCount, fetchSchoolRegion, collectPopulation, collectDetector, collectMonthlyPopulation, monthlyPopRowFields, aggregateMonthlyPop, matchMonthlyPopToRegions, ymShift, xmlGatewayError, isSchoolSuccessCode, fetchWithTimeout, isTimeoutError, FETCH_TIMEOUT_MS, COLLECTOR_TIMEOUT_MS, DETECTOR_COLLECTOR_TIMEOUT_MS, COLLECTORS, runCollectors, writeCollectorFailure, readPreviousLive, writeJsonAtomic, POP_TIMEOUT_MS, MONTHLY_POP_DEADLINE_MS, MONTHLY_POP_PATTERNS, validRegionTotal, fetchMonthlyPopItems, monthlyPopTotalForRegion, probeMonthlyPopPattern, shortPopSummary, popPrefixes, regionTotalFromAgg, stripRawSnippet, resultCodeError, monthlyPopTotalWithFallback };

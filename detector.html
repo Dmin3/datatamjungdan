@@ -1,27 +1,27 @@
 <!DOCTYPE html>
 <html lang="ko"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>사라지는 동네 탐지기 — 데이터탐정단</title><meta name="description" content="인구·학교·상가·집값 신호를 합쳐 동네 소멸 위험을 점수로 보여줍니다. 167개 시·군·구. 실제 데이터가 있으면 실제 점수, 없으면 예시 점수.">
-<meta property="og:title" content="사라지는 동네 탐지기 — 데이터탐정단"><meta property="og:description" content="인구·학교·상가·집값 신호를 합쳐 동네 소멸 위험을 점수로 보여줍니다."><meta property="og:type" content="website"><meta property="og:url" content="https://datatamjungdan.vercel.app/detector"><meta property="og:site_name" content="데이터탐정단">
-<meta name="twitter:card" content="summary"><meta name="twitter:title" content="사라지는 동네 탐지기 — 데이터탐정단"><meta name="twitter:description" content="인구·학교·상가·집값 신호를 합쳐 동네 소멸 위험을 점수로 보여줍니다.">
+<title>우리 동네 소멸 지수 — 데이터탐정단</title><meta name="description" content="인구·학교·상가·집값 신호를 합쳐 동네 소멸 위험을 점수로 보여줍니다. 167개 시·군·구. 실제 데이터가 있으면 실제 점수, 없으면 예시 점수.">
+<meta property="og:title" content="우리 동네 소멸 지수 — 데이터탐정단"><meta property="og:description" content="인구·학교·상가·집값 신호를 합쳐 동네 소멸 위험을 점수로 보여줍니다."><meta property="og:type" content="website"><meta property="og:url" content="https://datatamjungdan.vercel.app/detector"><meta property="og:site_name" content="데이터탐정단">
+<meta name="twitter:card" content="summary"><meta name="twitter:title" content="우리 동네 소멸 지수 — 데이터탐정단"><meta name="twitter:description" content="인구·학교·상가·집값 신호를 합쳐 동네 소멸 위험을 점수로 보여줍니다.">
 <link rel="stylesheet" href="styles.css"></head><body>
 <header class="nav"><div class="wrap nav-in"><a class="logo" href="index.html">데이터<span>탐정단</span></a>
-<nav class="nav-links"><a href="index.html">허브</a><a href="score.html">점수 시리즈</a><a href="detective.html">탐정 시리즈</a><a href="forecast.html">예보 · 장터</a><a href="matching.html">매칭 · 지도</a><a href="detector.html">사라지는 동네 탐지기</a></nav>
-<a class="btn small" href="score.html">점수 시리즈 →</a></div></header>
+<nav class="nav-links"><a href="index.html">허브</a><a href="detector.html">우리 동네 소멸 지수</a><a href="project-water.html">우리 동네 수돗물 지수</a></nav>
+<a class="btn small" href="project-water.html">수돗물 지수 →</a></div></header>
 <main>
 <section class="hero wrap">
-<p class="micro">Score Series · 1탄 · Case 01</p>
-<h1>사라지는 동네<br><em>탐지기.</em></h1>
+<p class="micro">우리 동네 소멸 지수 · 사라지는 동네 탐지기</p>
+<h1>우리 동네<br><em>소멸 지수.</em></h1>
 <p class="lede">인구만 보지 않습니다. 학교가 줄고, 상가가 비고, 집값이 흔들리는 신호를 함께 읽습니다. 167개 시·군·구를 하나의 점수로.</p>
-<div class="hero-cta"><a class="btn" href="#search">내 동네 검색하기 →</a><a class="btn ghost" href="#calc">내 동네 점수 계산하기</a><button type="button" class="btn ghost" data-share="detector.html" data-title="사라지는 동네 탐지기 — 데이터탐정단">공유하기</button></div>
-<div class="proof"><div><b>167</b><span>시·군·구</span></div><div><b>4</b><span>현장 신호</span></div><div><b>61</b><span>전국 평균 · 예시</span></div></div>
+<div class="hero-cta"><a class="btn" href="#search">내 동네 검색하기 →</a><a class="btn ghost" href="#calc">내 동네 점수 계산하기</a><button type="button" class="btn ghost" data-share="detector.html" data-title="우리 동네 소멸 지수 — 데이터탐정단">공유하기</button></div>
+<div class="proof"><div><b>12</b><span>측정 지역</span></div><div><b>4</b><span>현장 신호</span></div><div data-detector-avg><b>75</b><span>12개 지역 평균 · 실제 데이터 (인구 미반영)</span></div></div>
 </section>
 
 <section class="wrap" id="search" style="padding-top:0">
-<div class="sec-head"><div><p class="num">01 — Search</p><h2>내 동네, 지금 <em>몇 점?</em></h2><p>아래는 12개 지역 점수입니다. 실제 데이터가 있으면 실제 점수가, 없으면 예시 점수가 표시됩니다.</p></div></div>
+<div class="sec-head"><div><p class="num">01 — Search</p><h2>내 동네, 지금 <em>몇 점?</em></h2><p>아래는 실제 공공데이터로 계산한 12개 지역 점수입니다. 업데이트 2026-12-11. 학교·상가·집값은 지역별 실측이고, 인구 신호는 수집에 실패해 아직 점수에 반영되지 않았습니다.</p></div></div>
 <input type="search" id="q" placeholder="시·군·구 이름을 입력하세요 — 예: 화성시, 고흥군">
 <div class="table-wrap"><table style="margin-top:20px"><thead><tr><th>순위</th><th>지역</th><th>점수</th><th>단계</th></tr></thead><tbody id="regions"></tbody></table></div>
 <div class="live-box" data-live-file="detector.json"><p class="micro">실제 데이터 — 탐지기 종합</p><p>탐지기 실제 데이터가 아직 연결되지 않았습니다. 월 1회 배치(data/live/detector.json)가 실행되면 인구·학교·상가·집값 4개 신호로 계산한 실제 점수가 여기에 표시됩니다.</p></div>
-<div class="note">점수 기준: 75점 이상 양호, 55–74점 보통, 40–54점 주의, 30–39점 위험, 30점 미만 고위험. 인구 35% + 학교 25% + 상가 20% + 집값 20% 가중합입니다. 인구 신호는 시도 단위 연말 인구 추이(대용)이며, 학교 신호는 학교알리미 키 등록 후 실제 데이터가 됩니다. 신호별 원본은 data/live/population.json · commercial.json · apt.json에서 확인할 수 있습니다.</div>
+<div class="note">점수 기준: 75점 이상 양호, 55–74점 보통, 40–54점 주의, 30–39점 위험, 30점 미만 고위험. 인구 35% + 학교 25% + 상가 20% + 집값 20% 가중합이며, 수집에 실패한 신호는 가중치를 빼고 나머지로 다시 계산합니다. 현재(2026-12-11 배치) 인구 신호는 수집에 실패해 반영되지 않았고, 학교·상가·집값은 지역별 실측입니다. 신호별 원본은 data/live/detector.json에서 확인할 수 있습니다.</div>
 </section>
 
 <section class="wrap" id="calc">
@@ -44,10 +44,10 @@
 <article class="card reveal"><div class="meta">Signal 03</div><h3>상가</h3><p>상가·상권 정보. 문 닫는 가게가 늘면 동네의 낮이 비어갑니다.</p><div class="foot"><span>소상공인시장진흥공단</span><span class="arrow">→</span></div></article>
 <article class="card reveal"><div class="meta">Signal 04</div><h3>집값</h3><p>아파트 실거래가. 집값은 동네에 대한 사람들의 투표입니다.</p><div class="foot"><span>국토교통부 · 실거래가</span><span class="arrow">→</span></div></article>
 </div>
-<div class="note">데이터 출처: data.go.kr — 주민등록인구, 상가(상권)정보, 아파트 매매 실거래가, 학교알리미 공시정보. 모두 2026-12-10 승인, 2028-12-10 만료. 이 페이지의 점수는 예시입니다.</div>
+<div class="note">데이터 출처: data.go.kr — 주민등록인구, 상가(상권)정보, 아파트 매매 실거래가, 학교알리미 공시정보. 2026-12-10~11 승인(인구 API 만료 2028-12-11, 그 외 2028-12-10). 학교·상가·집값은 실측이며, 인구 신호는 아직 반영되지 않았습니다.</div>
 </section>
 </main>
-<footer><div class="wrap big"><p class="micro" style="color:#8A8178">Next — 점수 시리즈 2탄</p><h2>다음은 <em>내땅작물점수</em>입니다.</h2><p>토양 데이터로 내 땅에 맞는 작물을 점수로 매깁니다.</p><div class="hero-cta"><a class="btn" href="score.html">점수 시리즈 보기 →</a></div></div>
+<footer><div class="wrap big"><p class="micro" style="color:#8A8178">Next — 우리 동네 수돗물 지수</p><h2>다음은 <em>수돗물 지수</em>입니다.</h2><p>상수도 법정수질 실제 데이터로 우리 집 수돗물을 점수로 매깁니다.</p><div class="hero-cta"><a class="btn" href="project-water.html">수돗물 지수 보기 →</a></div></div>
 <div class="foot-bottom wrap"><span>© 2026 데이터탐정단</span><span>출처: data.go.kr · 학교알리미 · 실제 데이터가 있으면 실제 점수, 없으면 예시 점수</span></div></footer>
 <script src="data.js"></script><script src="app.js"></script>
 </body></html>

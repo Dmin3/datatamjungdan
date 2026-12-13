@@ -1,0 +1,5 @@
+# API 키 — 절대 커밋하지 않는다. 로컬 키는 .env에만 둔다.
+.env
+.env.*
+!.env.example
+node_modules/
