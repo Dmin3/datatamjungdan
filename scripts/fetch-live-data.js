@@ -6,8 +6,10 @@
 // - data.go.kr 인증키는 계정당 1개(Decoding/Encoding 쌍)로, 승인된 모든 API에 공통 사용한다.
 //   (My Page에서 키가 서비스별로 다르게 보이면 DATA_GO_KR_KEY_<서비스> 형태의
 //   별도 시크릿을 쓰도록 확장할 것 — 현재는 단일 키를 전제로 한다.)
-// - 각 API 호출은 try/catch로 감싸 실패해도 전체가 죽지 않고, 실패한 파일은
-//   status:"error" + error 메시지를 담아 쓴다. 사이트는 error/누락 시 예시로 폴백한다.
+// - 각 API 호출은 try/catch로 감싸 실패해도 전체가 죽지 않는다. 수집이
+//   실패하면 이전 live 파일을 보존하고(에러 스텁으로 덮지 않는다,
+//   run #13 교훈) 이전 live가 없을 때만 status:"error" 스텁을 쓴다.
+//   사이트는 error/누락 시 예시로 폴백한다.
 // - 호출량은 월 1회 약 20회로, 개발계정 일 10,000회 한도 안에 충분히 들어간다.
 // - 테스트용: DATA_GO_KR_API_BASE 환경변수로 베이스 URL을 바꿀 수 있다
 //   (기본값 https://apis.data.go.kr). 로컬 목 서버로 파이프라인 검증용이다.
@@ -42,7 +44,17 @@ const FETCH_TIMEOUT_MS = 20000;
 // 수돗물이 live가 아니면 종료 코드 1인 게이트 자체는 유지한다 —
 // 그건 의도된 품질 게이트이고, 이번 실패는 타임아웃이 짧았던 것이다.
 const WATER_TIMEOUT_MS = 60000;
+// ⚠️ run #13 (2026-12-13 22:07 KST, 5m54s, 워크플로 Success, 커밋 a3842eb):
+// 탐지기 수집기가 5분 상한을 넘겨, 이전의 정상 detector.json(평균 75점,
+// 학교·상가·집값 live)이 6줄짜리 error 스텁으로 덮였다. 그래서 두 가지를
+// 바꿨다. (1) 수집 실패 시 이전 live 파일을 절대 에러 스텁으로 덮지 않는다
+// (아래 writeCollectorFailure — 이전 live가 있으면 그대로 보존하고
+// lastError/lastAttemptAt만 덧붙인다). (2) 탐지기 수집기 상한을 10분으로
+// 늘리고(워크플로 파일에 timeout-minutes가 없어 GitHub 기본값 360분이므로
+// 워크플로 쪽 제약은 아니다), 인구 프로브를 병렬화해 예산 안에 넣는다.
+// 다른 수집기는 5분 상한을 유지한다.
 const COLLECTOR_TIMEOUT_MS = 5 * 60 * 1000;
+const DETECTOR_COLLECTOR_TIMEOUT_MS = Number(process.env.DETECTOR_COLLECTOR_TIMEOUT_MS) || 10 * 60 * 1000;
 const MAX_FETCH_ATTEMPTS = 2; // 초기 1회 + 재시도 1회
 const RETRY_BACKOFF_MS = 1000;
 
@@ -573,7 +585,7 @@ async function collectBuilding() {
   };
 }
 
-async function collectPopulation() {
+async function collectPopulation(deadlineMs = 180000) {
   // 이 API는 시도 단위 연말 인구만 돌려준다(시·군·구 단위 없음 — 공식 문서 및
   // 2026-09 실호출 기록 확인). 연도×시도 행을 전부 받아 시도별 추이를 낸다.
   // 실제 응답은 표준 <body>/<items>가 아니라
@@ -598,9 +610,9 @@ async function collectPopulation() {
   let page = 1;
   // 전체 수집 상한 180초: 페이지마다 최대 2회 시도(20초 타임아웃)라
   // 페이지가 많아져도 이 수집기가 수 분을 먹지 않는다.
-  const popDeadline = Date.now() + 180000;
+  const popDeadline = Date.now() + deadlineMs;
   while (true) {
-    if (Date.now() > popDeadline) throw new Error('주민등록인구: 수집 시간 제한(180초) 초과');
+    if (Date.now() > popDeadline) throw new Error(`주민등록인구: 수집 시간 제한(${Math.round(deadlineMs / 1000)}초) 초과`);
     const params = { pageNo: String(page), numOfRows: '10' };
     let res = null;
     let lastErr = null;
@@ -743,8 +755,8 @@ const MONTHLY_POP_URL = `${API_BASE}/1741000/stdgSexdAgePpltn/selectStdgSexdAgeP
 // 시군구 월별 인구 전용 타임아웃 60초 (run #11, 2026-12-11): 제공처(mois
 // 백엔드)가 lv=3 읍면동 조회에 20초 넘게 걸려 타임아웃됐다. 다른 API는
 // 기본 20초를 유지한다. 월별 수집 전체 상한은 180초, 수집기 상한 5분은 그대로다.
-const POP_TIMEOUT_MS = 60000;
-const MONTHLY_POP_DEADLINE_MS = 180000;
+const POP_TIMEOUT_MS = Number(process.env.POP_TIMEOUT_MS) || 60000;
+const MONTHLY_POP_DEADLINE_MS = Number(process.env.MONTHLY_POP_DEADLINE_MS) || 180000;
 // 구/시도 범위 조회에서 전체 행 수가 이 값을 넘으면 제공처가 stdgCd를
 // 무시하고 전국 단위 행을 돌려주는 것으로 보고 패턴 실패로 처리한다
 // (lv=2 전국은 ~229행, lv=3 화성 읍면동은 수십 행 수준이다).
@@ -844,9 +856,17 @@ function validRegionTotal(v) {
 
 // 한 번의 월별 인구 조회(페이지네이션 포함). stdgCd가 null이면 보내지
 // 않는다. numOfRows는 스펙 상한 100, type은 스펙 표기 'JSON'이다.
-// 제공처가 느려 60초 타임아웃(POP_TIMEOUT_MS)을 쓴다.
-async function fetchMonthlyPopItems(yyyymm, lv, stdgCd, deadline) {
-  const params = { type: 'JSON', srchFrYm: yyyymm, srchToYm: yyyymm, lv, regSeCd: '1', numOfRows: '100', pageNo: '1' };
+// 제공처가 느려 60초 타임아웃(POP_TIMEOUT_MS)을 쓰되, 전체 인구 예산
+// (deadline) 남은 시간을 넘겨 기다리지는 않는다 — 호출 하나가 예산을
+// 통째로 먹는 일을 막기 위해서다 (run #13).
+// XML 폴백은 opts.xmlFallback일 때만 한다. 이전에는 빈 행인 모든
+// 패턴·모든 월에서 JSON(최대 60초)+XML(최대 60초)을 순차로 기다려
+// 프로브만으로 수 분을 썼다. 이제 XML 폴백은 첫 패턴(lv6-gu) 프로브
+// 한 번만 하고, 채택된 형식이 XML이면 이후 지역 조회는 처음부터
+// XML로 간다(opts.format='XML').
+async function fetchMonthlyPopItems(yyyymm, lv, stdgCd, deadline, opts = {}) {
+  const format = opts.format === 'XML' ? 'XML' : 'JSON';
+  const params = { type: format, srchFrYm: yyyymm, srchToYm: yyyymm, lv, regSeCd: '1', numOfRows: '100', pageNo: '1' };
   if (stdgCd) params.stdgCd = stdgCd;
   const label = `시군구 월별 인구 ${yyyymm}(lv=${lv}${stdgCd ? `, stdgCd=${stdgCd}` : ', stdgCd 없음'})`;
   const items = [];
@@ -854,17 +874,31 @@ async function fetchMonthlyPopItems(yyyymm, lv, stdgCd, deadline) {
   let page = 1;
   let firstRaw = null;
   let firstStatus = null;
+  let resultFormat = null;
+  const remainingMs = () => deadline - Date.now();
+  const callTimeoutMs = () => Math.max(1, Math.min(POP_TIMEOUT_MS, remainingMs()));
   while (true) {
-    if (Date.now() > deadline) throw new Error(`시군구 월별 인구(${yyyymm}, lv=${lv}): 수집 시간 제한 초과`);
-    let res = await fetchJson(MONTHLY_POP_URL, { ...params, pageNo: String(page) }, label, POP_TIMEOUT_MS);
+    if (remainingMs() <= 0) throw new Error(`시군구 월별 인구(${yyyymm}, lv=${lv}): 수집 시간 제한 초과`);
+    let res;
+    if (format === 'XML') {
+      const xmlText = await fetchText(MONTHLY_POP_URL, { ...params, pageNo: String(page) }, label, callTimeoutMs());
+      const gw = xmlGatewayError(xmlText);
+      if (gw) throw new Error(`${label}: ${gw}`);
+      const code = xmlResultCode(xmlText);
+      if (code && normCode(code) !== '0') throw new Error(`${label}: resultCode ${code}`);
+      res = { items: parseXmlItems(xmlText), totalCount: xmlTotalCount(xmlText), httpStatus: 200, rawSnippet: rawSnippet(xmlText), format: 'xml' };
+    } else {
+      res = await fetchJson(MONTHLY_POP_URL, { ...params, pageNo: String(page) }, label, callTimeoutMs());
+    }
     if (firstRaw === null) { firstRaw = res.rawSnippet || null; firstStatus = res.httpStatus || 200; }
     // JSON으로 행이 0개면 XML로 한 번 더 조회한다. 스펙 기본값이 XML이고
     // 제공처(rdoa.jumin.go.kr) JSON 봉투가 표준과 달라 파서가 행을 놓칠
     // 수 있기 때문이다(run #12 전 패턴 빈 행). XML 파서는 <items><item>을
     // 봉투 위치와 무관하게 찾으므로 이 폴백이 봉투 차이를 흡수한다.
-    if (!res.items.length && page === 1) {
+    // 단, 이 폴백은 첫 패턴 프로브에서만 한다(opts.xmlFallback).
+    if (!res.items.length && page === 1 && opts.xmlFallback && remainingMs() > 1000) {
       try {
-        const xmlText = await fetchText(MONTHLY_POP_URL, { ...params, type: 'XML', pageNo: '1' }, label, POP_TIMEOUT_MS);
+        const xmlText = await fetchText(MONTHLY_POP_URL, { ...params, type: 'XML', pageNo: '1' }, label, callTimeoutMs());
         const gw = xmlGatewayError(xmlText);
         const code = xmlResultCode(xmlText);
         if (!gw && (!code || normCode(code) === '0')) {
@@ -885,6 +919,7 @@ async function fetchMonthlyPopItems(yyyymm, lv, stdgCd, deadline) {
       }
     }
     items.push(...res.items);
+    if (res.format) resultFormat = res.format;
     if (!res.items.length) break;
     if (totalCount !== null && items.length >= totalCount) break;
     if (page >= 50) break;
@@ -903,16 +938,25 @@ async function fetchMonthlyPopItems(yyyymm, lv, stdgCd, deadline) {
     err.emptyRows = true;
     throw err;
   }
-  return { items, totalCount };
+  return { items, totalCount, format: resultFormat };
 }
 
 // 패턴 하나로 한 지역의 월별 인구 합계를 구한다. nationwide 패턴은
 // cache(월별 Map)에 전국 행을 한 번 받아 두고 재사용한다.
+// cache에는 채택된 응답 형식(__popFormat)도 기록한다: 프로브가 XML
+// 폴백으로 성공했으면 지역 조회는 JSON 빈 행을 다시 기다리지 않고
+// 처음부터 XML로 간다. XML 폴백 자체는 첫 패턴(lv6-gu)에서만 한다.
 async function monthlyPopTotalForRegion(yyyymm, region, pattern, cache, deadline) {
+  const knownFormat = cache.get('__popFormat');
+  const opts = knownFormat === 'xml-fallback' || knownFormat === 'xml'
+    ? { format: 'XML' }
+    : { xmlFallback: pattern.id === 'lv6-gu' };
   if (pattern.scope === 'none') {
     const cacheKey = `${yyyymm}:${pattern.id}`;
     if (!cache.has(cacheKey)) {
-      cache.set(cacheKey, await fetchMonthlyPopItems(yyyymm, pattern.lv, null, deadline));
+      const fetched = await fetchMonthlyPopItems(yyyymm, pattern.lv, null, deadline, opts);
+      if (fetched.format) cache.set('__popFormat', fetched.format);
+      cache.set(cacheKey, fetched);
     }
     const matched = matchMonthlyPopToRegions(aggregateMonthlyPop(cache.get(cacheKey).items));
     const m = matched[region.name];
@@ -922,7 +966,8 @@ async function monthlyPopTotalForRegion(yyyymm, region, pattern, cache, deadline
   let total = 0;
   for (const cd of region.lawd) {
     const stdgCd = pattern.scope === 'sido' ? `${cd.slice(0, 2)}00000000` : `${cd}00000`;
-    const r = await fetchMonthlyPopItems(yyyymm, pattern.lv, stdgCd, deadline);
+    const r = await fetchMonthlyPopItems(yyyymm, pattern.lv, stdgCd, deadline, opts);
+    if (r.format) cache.set('__popFormat', r.format);
     const matched = matchMonthlyPopToRegions(aggregateMonthlyPop(r.items));
     const m = matched[region.name];
     if (!m || !(m.value > 0)) throw new Error(`시군구 월별 인구(${yyyymm}, ${pattern.id}, stdgCd=${stdgCd}): ${region.name} 매칭 실패`);
@@ -939,33 +984,48 @@ async function monthlyPopTotalForRegion(yyyymm, region, pattern, cache, deadline
 // 죽이지 않게 하기 위해서다.
 async function probeMonthlyPopPattern(yyyymm, deadline, slowPatterns = new Set()) {
   const probe = DETECTOR_REGIONS[0]; // 화성시
-  const cache = new Map();
-  const errors = [];
-  for (const pattern of MONTHLY_POP_PATTERNS) {
-    if (slowPatterns.has(pattern.id)) {
-      errors.push(`${pattern.id}: 건너뜀(이전 월에서 시간 초과)`);
-      continue;
-    }
-    try {
-      const total = await monthlyPopTotalForRegion(yyyymm, probe, pattern, cache, deadline);
-      if (!validRegionTotal(total)) throw new Error(`검증 실패: ${probe.name} 합계 ${total}이 합리적 범위를 벗어남`);
-      // 프로브에서 이미 받은 화성시 합계도 함께 돌려준다 — 지역 조회에서
-      // 같은 느린 lv3 호출을 반복하지 않기 위해서다 (run #11의 lv3은
-      // 20초를 넘겼고, 프로브+지역 조회가 같은 호출을 두 번 하면
-      // 180초 상한을 금방 먹는다).
-      return { pattern, cache, probeTotal: total, probeRegion: probe.name };
-    } catch (e) {
-      if (isTimeoutError(e)) slowPatterns.add(pattern.id);
-      errors.push(`${pattern.id}: ${e.message}`);
-    }
+  // ⚠️ run #13 교훈: 5개 패턴을 순차로 프로브하면 느린 제공처에서
+  // 패턴당 최대 60초×5, 여기에 4개월 탐색이 겹쳐 탐지기 5분 상한을
+  // 넘겼다. 패턴 프로브는 병렬로 돌린다 — 벽시계로는 가장 느린
+  // 패턴 하나(최대 60초)만큼만 걸린다. 채택은 우선순위 순으로
+  // 검증 통과한 첫 패턴이다. 패턴마다 자기 cache를 써서 병렬 조회가
+  // 서로의 전국 캐시·형식 기록을 덮지 않는다.
+  const candidates = MONTHLY_POP_PATTERNS.filter((p) => !slowPatterns.has(p.id));
+  const skipped = MONTHLY_POP_PATTERNS
+    .filter((p) => slowPatterns.has(p.id))
+    .map((p) => `${p.id}: 건너뜀(이전 월에서 시간 초과)`);
+  const settled = await Promise.allSettled(candidates.map(async (pattern) => {
+    const cache = new Map();
+    const total = await monthlyPopTotalForRegion(yyyymm, probe, pattern, cache, deadline);
+    if (!validRegionTotal(total)) throw new Error(`검증 실패: ${probe.name} 합계 ${total}이 합리적 범위를 벗어남`);
+    return { pattern, cache, probeTotal: total, probeRegion: probe.name };
+  }));
+  const errors = [...skipped];
+  let allEmpty = candidates.length > 0;
+  for (let i = 0; i < settled.length; i++) {
+    const s = settled[i];
+    if (s.status === 'fulfilled') return s.value;
+    if (isTimeoutError(s.reason)) slowPatterns.add(candidates[i].id);
+    if (!(s.reason && s.reason.emptyRows)) allEmpty = false;
+    errors.push(`${candidates[i].id}: ${s.reason && s.reason.message}`);
   }
-  throw new Error(`시군구 월별 인구(${yyyymm}): 모든 조회 패턴 실패 — ${errors.join(' | ')}`);
+  const err = new Error(`시군구 월별 인구(${yyyymm}): 모든 조회 패턴 실패 — ${errors.join(' | ')}`);
+  // 전 패턴이 빈 행이면 그 월 데이터가 진짜 없는 것으로 보고 다음
+  // (이전) 월로 넘어간다. 타임아웃·오류가 섞였으면 제공처 문제일
+  // 수 있어 월을 거슬러도 같은 실패가 반복되므로, 호출자가 예산을
+  // 보고 판단할 수 있게 표시해 둔다.
+  err.allEmptyRows = allEmpty;
+  throw err;
 }
 
-// 채택된 패턴이 한 지역에서 실패하면 나머지 패턴을 순서대로 시도한다.
-// 시간 초과한 패턴은 slowPatterns에 기록하고 남은 시도에서 건드리지 않는다.
+// 채택된 패턴이 한 지역에서 실패하면 대안 패턴을 딱 하나만 더 시도한다.
+// 이전에는 나머지 4개 패턴을 순차로 전부 시도해, 느린 제공처에서
+// 지역 하나가 수 분을 먹었다(run #13). 프로브에서 화성시로 검증된
+// 패턴이면 다른 지역에서도 같은 모양으로 동작해야 정상이고, 타임아웃
+// 뒤에 또 다른 느린 패턴을 거는 것은 예산만 태운다.
 async function monthlyPopTotalWithFallback(yyyymm, region, pattern, cache, deadline, slowPatterns = new Set()) {
-  const tries = [pattern, ...MONTHLY_POP_PATTERNS.filter((p) => p.id !== pattern.id)];
+  const alt = MONTHLY_POP_PATTERNS.find((p) => p.id !== pattern.id && !slowPatterns.has(p.id));
+  const tries = alt ? [pattern, alt] : [pattern];
   let lastErr = null;
   for (const p of tries) {
     if (slowPatterns.has(p.id)) continue;
@@ -975,7 +1035,7 @@ async function monthlyPopTotalWithFallback(yyyymm, region, pattern, cache, deadl
       return { value: v, patternId: p.id };
     } catch (e) {
       lastErr = e;
-      if (isTimeoutError(e)) slowPatterns.add(p.id);
+      if (isTimeoutError(e)) { slowPatterns.add(p.id); break; }
     }
   }
   throw lastErr || new Error(`시군구 월별 인구(${yyyymm}): ${region.name} 조회 실패`);
@@ -1009,6 +1069,12 @@ async function collectMonthlyPopulation() {
   const slowPatterns = new Set();
   const monthSummaries = [];
   for (let back = 0; back < 4; back++) {
+    // 예산이 거의 없으면 월 탐색을 더 하지 않는다. 최신 월을 먼저
+    // 프로브하고, 전 패턴이 빈 행이라 그 월 데이터가 진짜 없을 때만
+    // 이전 월로 거슬러 가는 것이 원칙이다. 타임아웃·오류로 실패한
+    // 월은 예산이 남을 때만 다음 월을 시도한다(run #13: 4개월×5패턴
+    // 순차 탐색이 탐지기 상한을 넘겼다).
+    if (back > 0 && deadline - Date.now() < 10000) break;
     const ym = ymShift(startYm, -back);
     try {
       const { pattern, cache, probeTotal, probeRegion } = await probeMonthlyPopPattern(ym, deadline, slowPatterns);
@@ -1017,11 +1083,13 @@ async function collectMonthlyPopulation() {
       // 순차 조회는 12개 지역×전월·당월 호출이 180초 상한을 넘기기
       // 때문이다. 프로브 지역(화성시)의 당월 값은 프로브 결과를 재사용한다.
       const entries = await Promise.all(DETECTOR_REGIONS.map(async (r) => {
-        const cur = (r.name === probeRegion)
-          ? { value: probeTotal, patternId: pattern.id }
-          : await monthlyPopTotalWithFallback(ym, r, pattern, cache, deadline, slowPatterns);
-        let prev = null;
-        try { prev = await monthlyPopTotalWithFallback(prevYm, r, pattern, cache, deadline, slowPatterns); } catch (_) { prev = null; }
+        // 당월과 전년 동월도 병렬로 조회한다.
+        const [cur, prev] = await Promise.all([
+          (r.name === probeRegion)
+            ? Promise.resolve({ value: probeTotal, patternId: pattern.id })
+            : monthlyPopTotalWithFallback(ym, r, pattern, cache, deadline, slowPatterns),
+          monthlyPopTotalWithFallback(prevYm, r, pattern, cache, deadline, slowPatterns).catch(() => null),
+        ]);
         const value = cur.value;
         const prevValue = prev ? prev.value : null;
         const trendPct = (value !== null && prevValue) ? +(((value - prevValue) / prevValue) * 100).toFixed(2) : null;
@@ -1259,7 +1327,9 @@ async function collectDetector() {
   let popRows = [];
   if (!monthlyPop) {
     try {
-      const pop = await collectPopulation();
+      // 연보 폴백은 45초만 준다. 계속 04를 내는 제공처에 탐지기
+      // 예산을 통째로 쓰지 않기 위해서다(run #13).
+      const pop = await collectPopulation(45000);
       popRows = pop.rows || [];
     } catch (e) { popRows = []; popError = popError ? `${popError} | 연보 폴백 실패: ${String(e.message).replace(KEY, '[KEY]')}` : String(e.message).replace(KEY, '[KEY]'); }
   }
@@ -1281,8 +1351,9 @@ async function collectDetector() {
       }
     }
   } catch (_) { /* 이전 파일이 없으면 stale 없음 */ }
-  const regions = [];
-  for (const r of DETECTOR_REGIONS) {
+  // 지역별 집값·상가·학교 조회는 병렬로 한다. 12개 지역을 순차로
+  // 돌면 느린 제공처 하나가 탐지기 전체를 상한 너머로 밀어낸다(run #13).
+  const regions = await Promise.all(DETECTOR_REGIONS.map(async (r) => {
     // 2) 집값: 구별 실거래가 조회 후 합산(중위값은 전 구 거래 합산 기준).
     let apt = { medianManwon: null, dealCount: null, status: 'error', error: null };
     try {
@@ -1367,7 +1438,7 @@ async function collectDetector() {
     ].filter((p) => p.s !== null);
     const wSum = parts.reduce((a, p) => a + p.w, 0);
     const score = parts.length ? Math.round(parts.reduce((a, p) => a + p.w * p.s, 0) / wSum) : null;
-    regions.push({
+    return {
       name: r.name, province: r.province, lawdCodes: r.lawd, score, stage: detectorStage(score),
       signals: {
         population: { score: popScore, value: trend.latestPop, trendPct: trend.trendPct, latestYear: trend.latestYear, prevYear: trend.prevYear, month: popMonth, prevMonth: popPrevMonth, error: popError, staleAsOf, source: popSource, level: popLevel },
@@ -1376,8 +1447,8 @@ async function collectDetector() {
         apt: { score: aptScore, medianManwon: apt.medianManwon, dealCount: apt.dealCount, period: yyyymm, status: apt.status, error: apt.error, source: '국토교통부 아파트 매매 실거래가', level: apt.status === 'live' ? 'real' : 'error' },
       },
       weightsUsed: parts.map((p) => p.w),
-    });
-  }
+    };
+  }));
   const scored = regions.filter((r) => typeof r.score === 'number');
   return {
     file: 'detector.json', project: 'detector', projectName: '사라지는 동네 탐지기',
@@ -1390,53 +1461,113 @@ async function collectDetector() {
   };
 }
 
+// 수집기 메타: 실패했을 때 어떤 파일을 건드릴지 함수 이름에서 추측하지
+// 않는다. 이전에는 collectTide 실패 시 tide.json(존재하지 않는 파일)에
+// 스텁을 쓰는 식으로 이름 규칙에 기대고 있었다. 탐지기는 인구 프로브
+// 예산 때문에 상한이 10분이고, 나머지는 5분이다.
 const COLLECTORS = [
-  collectWater, collectAlgae, collectTide, collectSoil, collectPrice,
-  collectFire, collectBuilding, collectPopulation, collectCommercial, collectApt,
-  collectDetector,
+  { file: 'water.json', collect: collectWater },
+  { file: 'algae.json', collect: collectAlgae },
+  { file: 'tidal.json', collect: collectTide },
+  { file: 'soil.json', collect: collectSoil },
+  { file: 'price.json', collect: collectPrice },
+  { file: 'fire.json', collect: collectFire },
+  { file: 'building.json', collect: collectBuilding },
+  { file: 'population.json', collect: collectPopulation },
+  { file: 'commercial.json', collect: collectCommercial },
+  { file: 'apt.json', collect: collectApt },
+  { file: 'detector.json', collect: collectDetector, timeoutMs: DETECTOR_COLLECTOR_TIMEOUT_MS },
 ];
+
+// 파일 쓰기는 임시 파일 + rename으로 원자적으로 한다. 쓰다 죽은
+// 반쪽 JSON이 라이브에 남지 않게 하기 위해서다.
+function writeJsonAtomic(filePath, obj) {
+  const tmp = `${filePath}.tmp-${process.pid}`;
+  fs.writeFileSync(tmp, JSON.stringify(obj, null, 2) + '\n');
+  fs.renameSync(tmp, filePath);
+}
+
+function readPreviousLive(file, outDir = OUT_DIR) {
+  try {
+    const prev = JSON.parse(fs.readFileSync(path.join(outDir, file), 'utf8'));
+    return prev && prev.status === 'live' ? prev : null;
+  } catch (_) { return null; }
+}
+
+// ⚠️ 가장 중요한 수정 (run #13, 2026-12-13): 수집이 실패하거나
+// 시간 초과해도 이전 live 파일을 에러 스텁으로 덮지 않는다.
+// 이전 live가 있으면 지역·점수를 그대로 보존하고, status는 'live'로
+// 유지한 채(사이트 loadLive가 status live인 파일만 읽는다) 원래
+// updatedAt(데이터 신선도를 속이지 않는다)에 lastAttemptAt/lastError만
+// 덧붙인다. 이전 live가 없을 때만 에러 스텁을 쓴다. 느린 제공처
+// 한 곳이 라이브 사이트를 비우는 일은 다시 없어야 한다.
+function writeCollectorFailure(file, msg, updatedAt, outDir = OUT_DIR) {
+  const filePath = path.join(outDir, file);
+  const prev = readPreviousLive(file, outDir);
+  if (prev) {
+    const preserved = { ...prev, preserved: true, lastAttemptAt: updatedAt, lastError: msg };
+    writeJsonAtomic(filePath, preserved);
+    return {
+      status: 'live', preserved: true, project: prev.project || file.replace('.json', ''),
+      updatedAt: prev.updatedAt || updatedAt, lastAttemptAt: updatedAt, lastError: msg,
+    };
+  }
+  const out = { updatedAt, status: 'error', error: msg, project: file.replace('.json', '') };
+  writeJsonAtomic(filePath, out);
+  return { status: 'error', error: msg, updatedAt };
+}
+
+async function runCollectors(collectors = COLLECTORS, updatedAt = new Date().toISOString(), outDir = OUT_DIR) {
+  fs.mkdirSync(outDir, { recursive: true });
+  const manifest = { updatedAt, source: 'data.go.kr', files: {} };
+  let waterLive = false;
+  for (const meta of collectors) {
+    const label = meta.collect.name;
+    const timeoutMs = meta.timeoutMs || COLLECTOR_TIMEOUT_MS;
+    try {
+      // 수집기당 상한(탐지기 10분, 그 외 5분): 어떤 수집기든 상한을
+      // 넘기면 실패로 기록하고 다음 수집기로 넘어간다. run #7처럼
+      // 워크플로 전체가 멈추는 일을 막는 마지막 안전장치다.
+      // Promise.race는 underlying 작업을 취소하지 않지만, 수집기는
+      // 파일을 직접 쓰지 않고 데이터만 돌려주므로 늦게 끝나도
+      // 라이브 파일을 덮지 않는다.
+      const data = await Promise.race([
+        meta.collect(),
+        new Promise((_, reject) => setTimeout(
+          () => reject(new Error(`${label}: 수집 시간 제한(${timeoutMs >= 60000 ? `${Math.round(timeoutMs / 60000)}분` : `${Math.round(timeoutMs / 1000)}초`}) 초과`)),
+          timeoutMs)),
+      ]);
+      const out = { updatedAt, status: 'live', ...data };
+      writeJsonAtomic(path.join(outDir, data.file), out);
+      manifest.files[data.file] = { status: 'live', project: data.project, updatedAt };
+      if (data.file === 'water.json') waterLive = true;
+      console.log(`OK ${data.file} (${data.project})`);
+    } catch (e) {
+      const msg = String(e && e.message ? e.message : e).replace(KEY, '[KEY]');
+      console.error(`FAIL ${meta.file}: ${msg}`);
+      try {
+        manifest.files[meta.file] = writeCollectorFailure(meta.file, msg, updatedAt, outDir);
+      } catch (_) {
+        manifest.files[meta.file] = { status: 'error', error: msg, updatedAt };
+      }
+    }
+    await sleep(300);
+  }
+  writeJsonAtomic(path.join(outDir, 'index.json'), manifest);
+  return { manifest, waterLive };
+}
 
 async function main() {
   if (!KEY) {
     console.error('ERROR: DATA_GO_KR_KEY 환경변수가 없습니다. GitHub Secrets에 data.go.kr Decoding 키를 DATA_GO_KR_KEY로 등록하고 다시 실행하세요.');
     process.exit(2);
   }
-  fs.mkdirSync(OUT_DIR, { recursive: true });
   const updatedAt = new Date().toISOString();
-  const manifest = { updatedAt, source: 'data.go.kr', files: {} };
-  let waterLive = false;
-  for (const collect of COLLECTORS) {
-    const label = collect.name;
-    try {
-      // 수집기당 5분 상한: 어떤 수집기든 5분을 넘기면 error로 기록하고
-      // 다음 수집기로 넘어간다. run #7처럼 워크플로 전체가 멈추는 일을
-      // 막는 마지막 안전장치다 (개별 요청 20초 타임아웃과 별개).
-      const data = await Promise.race([
-        collect(),
-        new Promise((_, reject) => setTimeout(
-          () => reject(new Error(`${label}: 수집 시간 제한(5분) 초과`)),
-          COLLECTOR_TIMEOUT_MS)),
-      ]);
-      const out = { updatedAt, status: 'live', ...data };
-      fs.writeFileSync(path.join(OUT_DIR, data.file), JSON.stringify(out, null, 2) + '\n');
-      manifest.files[data.file] = { status: 'live', project: data.project, updatedAt };
-      if (data.file === 'water.json') waterLive = true;
-      console.log(`OK ${data.file} (${data.project})`);
-    } catch (e) {
-      const file = `${label.replace('collect', '').toLowerCase()}.json`;
-      const msg = String(e && e.message ? e.message : e).replace(KEY, '[KEY]');
-      console.error(`FAIL ${file}: ${msg}`);
-      const out = { updatedAt, status: 'error', error: msg, project: file.replace('.json', '') };
-      try { fs.writeFileSync(path.join(OUT_DIR, file), JSON.stringify(out, null, 2) + '\n'); } catch (_) {}
-      manifest.files[file] = { status: 'error', error: msg, updatedAt };
-    }
-    await sleep(300);
-  }
-  fs.writeFileSync(path.join(OUT_DIR, 'index.json'), JSON.stringify(manifest, null, 2) + '\n');
+  const { waterLive } = await runCollectors(COLLECTORS, updatedAt, OUT_DIR);
   console.log(`DONE updatedAt=${updatedAt} waterLive=${waterLive}`);
   if (!waterLive) { console.error('ERROR: 수돗물 점수가 live가 아니므로 종료 코드 1'); process.exit(1); }
 }
 
 if (require.main === module) main();
 
-module.exports = { parseJsonEnvelope, extractJsonItems, rawSnippet, fetchJson, WATER_TIMEOUT_MS, scoreWater, scoreSoil, scoreTide, median, parseXmlItems, num, findLatestWaterMonth, scorePopTrend, scoreLogScale, detectorStage, sidoTrend, popRowFields, DETECTOR_REGIONS, fetchSchoolCount, fetchSchoolRegion, collectPopulation, collectDetector, collectMonthlyPopulation, monthlyPopRowFields, aggregateMonthlyPop, matchMonthlyPopToRegions, ymShift, xmlGatewayError, isSchoolSuccessCode, fetchWithTimeout, isTimeoutError, FETCH_TIMEOUT_MS, COLLECTOR_TIMEOUT_MS, POP_TIMEOUT_MS, MONTHLY_POP_DEADLINE_MS, MONTHLY_POP_PATTERNS, validRegionTotal, fetchMonthlyPopItems, monthlyPopTotalForRegion, probeMonthlyPopPattern, shortPopSummary };
+module.exports = { parseJsonEnvelope, extractJsonItems, rawSnippet, fetchJson, WATER_TIMEOUT_MS, scoreWater, scoreSoil, scoreTide, median, parseXmlItems, num, findLatestWaterMonth, scorePopTrend, scoreLogScale, detectorStage, sidoTrend, popRowFields, DETECTOR_REGIONS, fetchSchoolCount, fetchSchoolRegion, collectPopulation, collectDetector, collectMonthlyPopulation, monthlyPopRowFields, aggregateMonthlyPop, matchMonthlyPopToRegions, ymShift, xmlGatewayError, isSchoolSuccessCode, fetchWithTimeout, isTimeoutError, FETCH_TIMEOUT_MS, COLLECTOR_TIMEOUT_MS, DETECTOR_COLLECTOR_TIMEOUT_MS, COLLECTORS, runCollectors, writeCollectorFailure, readPreviousLive, writeJsonAtomic, POP_TIMEOUT_MS, MONTHLY_POP_DEADLINE_MS, MONTHLY_POP_PATTERNS, validRegionTotal, fetchMonthlyPopItems, monthlyPopTotalForRegion, probeMonthlyPopPattern, shortPopSummary };

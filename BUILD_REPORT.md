@@ -246,6 +246,20 @@
 - **아직 라이브 아님:** 수정본을 main에 푸시한 뒤 GitHub Actions → "Fetch live public data" → Run workflow 수동 실행이 필요하다. 실행 후 확인할 것: `period.populationMonth`/`populationPattern`, 인구 `level`이 `"real"`인지, water.json이 live로 워크플로가 성공하는지. 또 빈 행이면 에러의 원시응답이 다음 원인을 확정한다(그 경우 stdgCd 실제 법정동 코드 교체가 다음 수정이다).
 
 
+
+## Detector — live 파일 덮어쓰기 방지 + 타임아웃 구조 수정 (run #13, 2026-12-13 22:07 KST)
+
+- **운영 증거:** 워크플로 run #13(2026-12-13 22:07 KST, 5m54s, 워크플로 Success, 커밋 a3842eb)에서 `data/live/detector.json`이 6줄짜리 error 스텁(`status:"error"`, `error:"collectDetector: 수집 시간 제한(5분) 초과"`, updatedAt 2026-12-13T13:08:00.292Z)으로 덮였다. 이전 정상 파일(평균 75점, 학교·상가·집값 live, 인구 error)은 사라졌다. **다음 성공 실행이 복원하기 전까지 라이브 detector.json은 이 error 스텁 상태다.**
+- **원인:** 인구 프로브가 5개 패턴 × 4개월을 순차로 돌고, 빈 행인 모든 패턴·월에서 JSON(최대 60초)+XML 폴백(최대 60초)을 기다렸으며, 지역별 폴백도 나머지 패턴을 전부 순차 시도했다. 여기에 연보 폴백(최대 180초)과 12개 지역 순차 조회가 겹쳐 탐지기 5분 상한을 넘겼고, 실패 핸들러가 이전 live 파일을 무조건 에러 스텁으로 덮었다.
+- **수정 (`scripts/fetch-live-data.js`):**
+  1. **이전 live 파일 보존 (가장 중요):** 수집 실패·시간 초과 시 이전 `data/live/<file>.json`이 `status:"live"`이면 지역·점수·원래 `updatedAt`을 그대로 두고 `preserved:true` + `lastAttemptAt`/`lastError`만 덧붙인다. `index.json` 매니페스트도 `status:"live", preserved:true`로 기록해 사이트가 보존된 파일을 계속 읽는다. 이전 live가 없을 때만 에러 스텁을 쓴다. 전 수집기에 적용했고, 파일 쓰기는 임시 파일+rename으로 원자화했다. 수집기→파일 매핑은 함수 이름 추측(`collectTide`→`tide.json` 오타 포함)을 버리고 명시 테이블로 바꿨다.
+  2. **인구 프로브 병렬화:** 최신 월부터 프로브하되 5개 패턴을 `Promise.allSettled`로 병렬 실행하고 우선순위 순 첫 검증 통과 패턴을 채택한다. 전 패턴 빈 행일 때만 그 월 데이터가 진짜 없는 것으로 보고 이전 월로 거슬러 가며, 예산(180초)이 10초 미만 남으면 월 탐색을 멈춘다. 각 호출 타임아웃은 남은 예산으로 캡을 씌운다.
+  3. **XML 폴백 축소:** JSON 빈 행 시 XML 폴백은 첫 패턴(lv6-gu) 프로브에서만 한다. 채택 형식이 XML이면 지역 조회는 처음부터 XML로 간다. 원시응답 진단 캡처(키 마스킹 500자)는 그대로 유지했다.
+  4. **지역 폴백 축소:** 채택 패턴 실패 시 대안 패턴을 하나만 더 시도하고, 타임아웃 뒤에는 추가 패턴을 걸지 않는다. 당월·전년 동월 조회와 12개 지역 집값·상가·학교 조회를 병렬화했다. 연보 폴백은 45초로 제한했다.
+  5. **탐지기 수집기 상한 10분** (그 외 5분 유지). 워크플로 파일에 `timeout-minutes`가 없어 GitHub 기본값 360분이므로 워크플로 쪽 제약은 아니며, 워크플로 파일은 건드리지 않았다.
+- **Mock 검증 (2026-12-13, /tmp 목 서버, 실제 키 미사용):** ① 느린 인구 제공처(3초 지연, 타임아웃 1초로 축소해 시뮬레이션) — 병렬 프로브가 2.2초 만에 실패로 종료(순차였다면 패턴×월 수십 초). ② 수집기 타임아웃(100ms 상한, 5초 행) — 이전 live detector.json(평균 75점, 원래 updatedAt) 보존 확인, 이전 파일 없는 water.json은 에러 스텁. ③ 정상 빠른 경로 — 월 202611, 패턴 lv6-gu, 화성 100,000명 +1.01%, 12개 지역 전부 유효. `node --check` 통과.
+- **아직 라이브 아님:** 수정본을 main에 푸시한 뒤 GitHub Actions → "Fetch live public data" → Run workflow 수동 실행이 필요하다. 실행 성공 후 `data/live/detector.json`이 error 스텁에서 정상 파일로 복원됐는지, 인구 `level`이 `"real"`인지 확인할 것. 인구가 또 실패해도 이번에는 이전 live 파일이 보존돼야 한다(단, 현재 라이브 파일 자체가 이미 error 스텁이라 보존할 이전 live가 없는 상태 — 다음 성공 실행이 먼저 정상 파일을 만들어야 보존이 동작한다).
+
 ## What remains
 1. **Live-data fix not yet live (2026-12-11 14:05):** 수정된 `scripts/fetch-live-data.js`(타임아웃 수정 포함)를 main에 푸시한 뒤, GitHub Actions → "Fetch live public data" → Run workflow (workflow_dispatch)로 수동 실행해야 한다. run #7은 타임아웃이 없어 25분 넘게 멈춰 취소 중이다. 워크플로는 스크립트 변경에 자동 실행되지 않는다. 실행 성공 후 `data/live/*.json`이 고쳐졌는지 확인해야 수정이 라이브로 확인된다. (워크플로 파일 자체는 2026-12-11 브라우저로 생성돼 첫 실행 #1 성공함.)
 2. Custom domain — not bought; currently on datatamjungdan.vercel.app.
