@@ -93,5 +93,8 @@
     "crtnDay": "20220813",
     "rserthqkDsgnApplyYn": "1",
     "rserthqkAblty": " "
-  }
+  },
+  "preserved": true,
+  "lastAttemptAt": "2026-12-13T13:26:05.283Z",
+  "lastError": "건축물대장: JSON 파싱 실패 ()"
 }

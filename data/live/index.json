@@ -1,61 +1,64 @@
 {
-  "updatedAt": "2026-12-13T13:08:00.292Z",
+  "updatedAt": "2026-12-13T13:26:05.283Z",
   "source": "data.go.kr",
   "files": {
     "water.json": {
       "status": "live",
       "project": "water",
-      "updatedAt": "2026-12-13T13:08:00.292Z"
+      "updatedAt": "2026-12-13T13:26:05.283Z"
     },
     "algae.json": {
       "status": "live",
       "project": "water",
-      "updatedAt": "2026-12-13T13:08:00.292Z"
+      "updatedAt": "2026-12-13T13:26:05.283Z"
     },
     "tidal.json": {
       "status": "live",
       "project": "tidal",
-      "updatedAt": "2026-12-13T13:08:00.292Z"
+      "updatedAt": "2026-12-13T13:26:05.283Z"
     },
     "soil.json": {
       "status": "live",
       "project": "soil",
-      "updatedAt": "2026-12-13T13:08:00.292Z"
+      "updatedAt": "2026-12-13T13:26:05.283Z"
     },
     "price.json": {
       "status": "live",
       "project": "cart",
-      "updatedAt": "2026-12-13T13:08:00.292Z"
+      "updatedAt": "2026-12-13T13:26:05.283Z"
     },
     "fire.json": {
       "status": "live",
       "project": "tidal",
-      "updatedAt": "2026-12-13T13:08:00.292Z"
+      "updatedAt": "2026-12-13T13:26:05.283Z"
     },
     "building.json": {
       "status": "live",
+      "preserved": true,
       "project": "building",
-      "updatedAt": "2026-12-13T13:08:00.292Z"
+      "updatedAt": "2026-12-13T13:08:00.292Z",
+      "lastAttemptAt": "2026-12-13T13:26:05.283Z",
+      "lastError": "건축물대장: JSON 파싱 실패 ()"
     },
     "population.json": {
       "status": "error",
       "error": "주민등록인구: HTTP_ERROR (returnReasonCode 04): HTTP 에러",
-      "updatedAt": "2026-12-13T13:08:00.292Z"
+      "updatedAt": "2026-12-13T13:26:05.283Z"
     },
     "commercial.json": {
       "status": "live",
       "project": "detector",
-      "updatedAt": "2026-12-13T13:08:00.292Z"
+      "updatedAt": "2026-12-13T13:26:05.283Z"
     },
     "apt.json": {
       "status": "live",
       "project": "detector",
-      "updatedAt": "2026-12-13T13:08:00.292Z"
+      "updatedAt": "2026-12-13T13:26:05.283Z"
     },
     "detector.json": {
-      "status": "error",
-      "error": "collectDetector: 수집 시간 제한(5분) 초과",
-      "updatedAt": "2026-12-13T13:08:00.292Z"
+      "status": "live",
+      "project": "detector",
+      "updatedAt": "2026-12-13T13:26:05.283Z"
     }
   }
 }
