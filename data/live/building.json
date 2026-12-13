@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-12-13T13:08:00.292Z",
+  "updatedAt": "2026-12-13T13:53:03.834Z",
   "status": "live",
   "file": "building.json",
   "project": "building",
@@ -93,8 +93,5 @@
     "crtnDay": "20220813",
     "rserthqkDsgnApplyYn": "1",
     "rserthqkAblty": " "
-  },
-  "preserved": true,
-  "lastAttemptAt": "2026-12-13T13:26:05.283Z",
-  "lastError": "건축물대장: JSON 파싱 실패 ()"
+  }
 }
