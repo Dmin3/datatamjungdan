@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-12-13T13:00:38.153Z",
+  "updatedAt": "2026-12-13T13:08:00.292Z",
   "status": "live",
   "file": "building.json",
   "project": "building",
@@ -13,7 +13,7 @@
     "bun": "0012",
     "ji": "0000"
   },
-  "totalCount": "34",
+  "totalCount": 34,
   "record": {
     "rnum": 1,
     "platPlc": "서울특별시 강남구 개포동 12번지",
